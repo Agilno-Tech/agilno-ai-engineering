@@ -9,3 +9,15 @@ if ! ./tests/verify-set.sh; then
   echo "fix every FAIL above, or use --no-verify and own the consequences."
   exit 1
 fi
+
+# The eval freshness lock. A change to a measured guardian needs a fresh
+# passing live run in the same push, or the score on record describes a
+# guardian that no longer exists.
+while read -r _local_ref _local_sha _remote_ref remote_sha; do
+  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+    base="$(git rev-list --max-parents=0 HEAD | tail -1)"
+  else
+    base="$remote_sha"
+  fi
+  ./evals/freshness-gate.sh "$base" HEAD || exit 1
+done
