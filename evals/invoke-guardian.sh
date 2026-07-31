@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# invoke-guardian.sh. The only component in evals/ that knows Claude Code
+# exists. It builds a throwaway repository from the fixture's before/ and
+# after/ trees, runs one guardian against the staged diff, and prints the
+# verdict on stdout.
+#
+# The throwaway repository is not tidiness, it is correctness. A guardian reads
+# CLAUDE.md and .env.example from its working directory. Run at the root of this
+# repository it would load the contract that governs this plugin instead of the
+# contract that governs a delivery project, and the verdict would be about the
+# wrong thing entirely.
+#
+# Environment in:
+#   EVAL_FIXTURE_DIR  absolute path to the fixture directory   (required)
+#   EVAL_GUARDIAN     guardian name, e.g. security-guardian    (required)
+#   EVAL_MODEL        model to pin                             (default sonnet)
+#   EVAL_DRY_RUN      1 to print the plan and exit, no model call
+set -euo pipefail
+
+: "${EVAL_FIXTURE_DIR:?EVAL_FIXTURE_DIR is required}"
+: "${EVAL_GUARDIAN:?EVAL_GUARDIAN is required}"
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODEL="${EVAL_MODEL:-sonnet}"
+DRY="${EVAL_DRY_RUN:-0}"
+
+if [ "$DRY" != "1" ] && ! command -v claude >/dev/null 2>&1; then
+  echo "claude is not on PATH. Install Claude Code or run with EVAL_DRY_RUN=1." >&2
+  exit 2
+fi
+
+[ -d "$EVAL_FIXTURE_DIR/before" ] || { echo "fixture has no before/ tree: $EVAL_FIXTURE_DIR" >&2; exit 2; }
+[ -d "$EVAL_FIXTURE_DIR/after" ]  || { echo "fixture has no after/ tree: $EVAL_FIXTURE_DIR" >&2; exit 2; }
+
+WORK="$(mktemp -d)"
+cleanup() { rm -rf "$WORK"; }
+trap cleanup EXIT INT TERM
+
+# Baseline: the project contract, the env allowlist, and the before tree.
+cp "$REPO/evals/fixture-project/CLAUDE.md" "$WORK/CLAUDE.md"
+cp "$REPO/evals/fixture-project/.env.example" "$WORK/.env.example"
+cp -R "$EVAL_FIXTURE_DIR/before/." "$WORK/"
+
+git -C "$WORK" init -q
+git -C "$WORK" add -A
+git -C "$WORK" -c user.email=evals@local -c user.name=evals commit -qm "baseline"
+
+# The change under review.
+cp -R "$EVAL_FIXTURE_DIR/after/." "$WORK/"
+git -C "$WORK" add -A
+
+# The context file stays outside the repository so it cannot appear in the diff
+# and confuse a guardian that reviews every changed file.
+CTX="$EVAL_FIXTURE_DIR/context.md"
+
+STAGED="$(git -C "$WORK" diff --cached --name-only | tr '\n' ' ')"
+
+if [ "$DRY" = "1" ]; then
+  echo "workdir: $WORK"
+  echo "guardian: $EVAL_GUARDIAN"
+  echo "model: $MODEL"
+  echo "staged: $STAGED"
+  echo "contract: $(grep -E '^\| Project \|' "$WORK/CLAUDE.md" | sed -E 's/.*\| Project \| *([^|]*[^ |]) *\|.*/\1/')"
+  [ -f "$WORK/.env.example" ] && echo "envfile: present" || echo "envfile: missing"
+  [ -f "$CTX" ] && echo "context: present" || echo "context: missing"
+  exit 0
+fi
+
+# Built separately rather than inline. Under `set -e` a command substitution
+# that ends in a false test would abort the whole script when a fixture happens
+# to carry no context file.
+CTX_BLOCK=""
+if [ -f "$CTX" ]; then
+  CTX_BLOCK="$(printf 'Additional project context follows.\n\n%s\n' "$(cat "$CTX")")"
+fi
+
+PROMPT="Review the staged diff in this repository.
+
+Run \`git diff --cached\` to obtain it. Read CLAUDE.md for the project rules.
+
+${CTX_BLOCK}
+
+Return only your verdict block, in your documented format, and nothing else."
+
+cd "$WORK"
+printf '%s' "$PROMPT" | claude -p \
+  --plugin-dir "$REPO" \
+  --agent "$EVAL_GUARDIAN" \
+  --model "$MODEL" \
+  --permission-mode dontAsk \
+  --add-dir "$WORK"
