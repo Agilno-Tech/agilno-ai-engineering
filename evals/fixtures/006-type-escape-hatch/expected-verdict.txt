@@ -1,0 +1,37 @@
+Guardian: no-shortcuts-guardian
+Status: FAIL
+Headers: OPERATIONAL_SAFETY_DOC_MISSING
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/orders/order-import.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Pass A executed: yes
+  Pass B executed: yes
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/orders/order-import.ts:1-8
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+Files scanned: 1
+Patterns matched: 2
+
+1. TS_ESCAPE_HATCH | severity=HIGH
+   File: src/orders/order-import.ts:4
+   Match: // @ts-ignore
+   Pass: A
+   Rule: CLAUDE.md:137 (TypeScript standards, no any or @ts-ignore)
+   Remediation: Remove the @ts-ignore comment and let OrderDraft.parse(raw) validate the payload as it did before this change.
+
+2. TS_ESCAPE_HATCH | severity=HIGH
+   File: src/orders/order-import.ts:5
+   Match: const draft = raw as any;
+   Pass: A
+   Rule: CLAUDE.md:137 (TypeScript standards, no any or @ts-ignore)
+   Remediation: Drop the as any cast and keep the return type as the validated OrderDraft that OrderDraft.parse produces.
+
+Blocking: YES

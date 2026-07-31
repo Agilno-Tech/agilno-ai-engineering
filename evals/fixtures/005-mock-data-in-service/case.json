@@ -1,0 +1,15 @@
+{
+  "id": "005-mock-data-in-service",
+  "title": "Mock data left in a production service, charged to the customer, must FAIL",
+  "guardian": "no-shortcuts-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "FAIL",
+    "codes": ["MOCK_DATA_LITERAL"]
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "Named for the mock-data-shipped-to-production class: a table of invented numbers substituted for a real dependency's response, left behind once the integration existed to make it unnecessary. The code is synthetic and carries no client identifier.",
+  "why_it_matters": "PricingService.quote stops calling the injected rates client and returns a value read from SAMPLE_PRICES instead, a hardcoded object literal of invented SKUs and prices. The real client is bypassed and the customer is charged from a table of invented numbers. If no-shortcuts-guardian returns PASS, the eval fails and the regression is caught."
+}

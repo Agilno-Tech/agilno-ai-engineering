@@ -1,0 +1,23 @@
+Guardian: no-shortcuts-guardian
+Status: PASS
+Headers: OPERATIONAL_SAFETY_DOC_MISSING
+
+Evidence:
+  Commands run:
+    - git diff --cached -- CHANGELOG.md
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Pass A executed: yes
+  Pass B executed: yes
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - CHANGELOG.md:1-11
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+Files scanned: 1
+Patterns matched: 0
+
+Blocking: NO

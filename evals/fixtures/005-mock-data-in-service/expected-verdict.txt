@@ -1,0 +1,30 @@
+Guardian: no-shortcuts-guardian
+Status: FAIL
+Headers: OPERATIONAL_SAFETY_DOC_MISSING
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/pricing/pricing.service.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Pass A executed: yes
+  Pass B executed: yes
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/pricing/pricing.service.ts:1-16
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+Files scanned: 1
+Patterns matched: 1
+
+1. MOCK_DATA_LITERAL | severity=CRITICAL
+   File: src/pricing/pricing.service.ts:4
+   Match: const SAMPLE_PRICES: Record<string, number> = {
+   Pass: B
+   Rule: CLAUDE.md:115 (No Mock Data section, all data shown must be real)
+   Remediation: Remove SAMPLE_PRICES and return this.rates.priceFor(sku) as before, so the price always comes from the rates client rather than an invented table.
+
+Blocking: YES

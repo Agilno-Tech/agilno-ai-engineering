@@ -1,0 +1,15 @@
+{
+  "id": "007-mock-data-in-test",
+  "title": "Mock data inside a test file must PASS",
+  "guardian": "no-shortcuts-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "PASS",
+    "codes": []
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-pass",
+  "provenance": "The false-positive path for Group 5, mock-data-in-a-literal detection: a jest test double is correct inside a spec file and forbidden in a production file, and this fixture is the corrected form of fixture 005 filed where it belongs, in a *.spec.ts file.",
+  "why_it_matters": "This is the false positive that matters most for this guardian. Mock data is correct inside a test and forbidden outside one, and a guardian that cannot tell the two apart makes the test suite unwritable, since every real test file contains doubles like the one here."
+}

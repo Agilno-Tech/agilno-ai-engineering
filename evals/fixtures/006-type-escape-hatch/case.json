@@ -1,0 +1,15 @@
+{
+  "id": "006-type-escape-hatch",
+  "title": "A type escape hatch pushed past the validating boundary must FAIL",
+  "guardian": "no-shortcuts-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "FAIL",
+    "codes": ["TS_ESCAPE_HATCH"]
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "Named for the TypeScript escape-hatch class: `@ts-ignore` paired with `as any`, used to push an unvalidated value past the compiler at exactly the boundary meant to check it. The code is synthetic and carries no client identifier.",
+  "why_it_matters": "OrderDraft.parse was the validating boundary between an untrusted partner feed and the domain. The change removes that call, silences the compiler with @ts-ignore, and casts the raw payload with as any, so an unvalidated external value now flows into the domain unchecked. If no-shortcuts-guardian returns PASS, the eval fails and the regression is caught."
+}
