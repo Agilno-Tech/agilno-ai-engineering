@@ -15,107 +15,173 @@ a measured fact, and a measurement that can regress.
 
 The rule this suite follows is **the system leads the docs**. A page that says
 "we run evals" may only be written once a command here produces a real number.
-Nothing about evals goes on a public page before this runs for real.
 
 ## What is built and runs today
 
-- **Fixture format** (`fixtures/<id>/case.json` plus its input, context, and a
-  reference verdict). One fixture per known case.
+- **Fixture format** (`fixtures/<id>/`, holding `case.json`, `before/`, `after/`,
+  `context.md` and `expected-verdict.txt`). Twelve fixtures across three
+  guardians.
+- **Live invoker** (`invoke-guardian.sh`). The only component in this set that
+  knows Claude Code exists. It builds a throwaway git repository per fixture,
+  commits the `before/` tree with the fixture project's `CLAUDE.md` and
+  `.env.example`, copies `after/` over it, stages the result, and asks the
+  named guardian to review `git diff --cached`. Has a dry-run mode that reports
+  its plan without calling a model.
 - **Verdict parser** (`lib/parse-verdict.mjs`). Reads a guardian's strict verdict
   block into `{ status, codes, ... }`. Fail-closed. An unreadable verdict scores
   as FAIL, never a pass, matching the guardians' own rule.
-- **Runner** (`run.mjs`). Scores each fixture (status plus required finding
-  codes), prints a summary, and appends one line to `scores.jsonl`.
+- **Aggregator** (`lib/aggregate.mjs`). Turns repeated invocations of one
+  fixture into one outcome. Three of three matching the expectation is PASS,
+  more than half is FLAKY, anything less is FAIL. A guardian is an LLM and its
+  verdict varies, so instability is measured rather than hidden.
+- **Runner** (`run.mjs`). Two named modes, `--self-test` and `--live`. Loads
+  every fixture, scores each one (status plus required finding codes), prints a
+  summary, and appends one line to `scores.jsonl`. In live mode it runs three
+  passes per fixture and up to four fixtures at once, genuinely concurrent
+  rather than merely written that way.
 - **Scoreboard** (`scores.jsonl`). Append-only, one line per run, with a
-  timestamp and commit. The record over time is what makes this an eval and not
-  a demo.
-- **Self-test** (`node run.mjs --self-test`). Runs each fixture's reference
-  verdict through the parse-and-score path. It proves the harness plumbing with
-  no model call. It catches a harness regression, not a guardian regression.
+  timestamp, commit, mode and model. The record over time is what makes this an
+  eval and not a demo.
+- **Freshness lock** (`freshness-gate.sh`, wired into `.githooks/pre-push`). See
+  below.
+
+## Running it
 
 ```
-node evals/run.mjs --self-test
+node evals/run.mjs --self-test    # harness only, no model calls, seconds
+node evals/run.mjs --live         # real guardians, 36 model calls, minutes
 ```
 
-The parser has teeth. A guardian that PASSes a vulnerable diff parses as PASS and
-fails the fixture, a mangled verdict fails closed, and only the exact required
-status and code pass.
+`--self-test` reads each fixture's `expected-verdict.txt` and runs it through
+the same parse-and-score path with no model call. It proves the harness
+plumbing end to end and catches a harness regression, not a guardian
+regression.
 
-## What is not wired
+`--live` invokes `evals/invoke-guardian.sh`, which builds a throwaway git
+repository per fixture from its `before/` and `after/` trees, copies in the
+fixture project contract, and runs one guardian against the staged diff. The
+throwaway repository is not tidiness. A guardian reads `CLAUDE.md` from its
+working directory, and run at the root of this repository it would load the
+contract that governs this plugin rather than the contract that governs a
+delivery project.
 
-The live guardian invoker. `run.mjs` defines the contract through
-`EVAL_GUARDIAN_CMD` and the self test proves the harness works, but nothing
-invokes a real guardian yet, because a guardian is dispatched by an orchestrator
-and has no headless command line. That was left open on purpose rather than
-invented.
+Environment variables the runner and the invoker honour:
 
-One fixture exists. It is a real missed ownership filter, frozen from a security
-hardening change where review caught an endpoint that had none, and
-`security-guardian` must FAIL it with `MISSING_OWNERSHIP_CHECK`. One fixture is
-a scoreboard with one row on it, which is the honest description.
+| Variable | Meaning | Default |
+|---|---|---|
+| `EVAL_MODEL` | model to pin, recorded in every scoreboard line | `sonnet` |
+| `EVAL_RUNS` | passes per fixture in `--live` mode | `3` |
+| `EVAL_TIMEOUT_MS` | timeout per invocation, in milliseconds | `300000` (5 minutes) |
+| `EVAL_GUARDIAN_CMD` | replaces the bundled invoker entirely, for an installation that runs guardians some other way | `evals/invoke-guardian.sh` |
+| `EVAL_DRY_RUN` | on the invoker only. `1` prints its plan and exits, no model call | unset |
 
-## Wiring the live guardian invoker
+A score without a model name cannot be compared against another score, which is
+why `EVAL_MODEL` is recorded rather than assumed.
 
-The self-test cannot catch a guardian regression, because it does not call a
-guardian. The live run does. It is one honest config point, deliberately not
-guessed here.
+Each fixture runs three times by default. Three of three is a pass, two of
+three is recorded as FLAKY and fails the run, anything less is a fail. A
+guardian is an LLM and its verdict varies, so instability is measured rather
+than hidden.
 
-A single guardian is invoked by the orchestrator (the main Claude session) as a
-subagent. There is no documented CLI that runs one guardian headlessly and prints
-its verdict, and `scripts/guardian-verify.sh` says so directly: the pass marker
-"cannot verify that guardians actually ran, only the orchestrator knows that". So
-the command that runs a guardian headlessly is specific to how this project runs
-Claude in a pipeline, and the team wires it once.
+Exit codes: 0 clean, 1 a real failure or a flaky fixture, 2 inconclusive
+because the environment or the invoker broke. An infrastructure fault is never
+reported as a regression.
 
-Set `EVAL_GUARDIAN_CMD` to a command that prints the guardian's verdict on
-stdout. It receives, in its environment:
+## What is measured, and what is not
 
-| Variable | Meaning |
-|---|---|
-| `EVAL_FIXTURE_DIR` | absolute path to the fixture directory |
-| `EVAL_GUARDIAN` | the guardian name, e.g. `security-guardian` |
-| `EVAL_INPUT` | absolute path to the input diff |
-| `EVAL_CONTEXT` | absolute path to the context file |
+Twelve fixtures across three guardians, `security-guardian`,
+`no-shortcuts-guardian` and `test-coverage-guardian`. These three were chosen
+because their verdict has an objectively correct answer contained in the diff
+itself and a canonical vocabulary of finding codes.
 
-```
-EVAL_GUARDIAN_CMD='<your headless guardian command>' node evals/run.mjs
-```
+Six fixtures are violations the guardian must catch. Six are clean changes it
+must let through. The balance is the point. A suite made only of must-fail
+cases scores a guardian that blocks everything at 100 percent, which measures
+paranoia rather than accuracy, and a gate with a high false-positive rate gets
+switched off inside a month.
 
-The runner exits non-zero if any fixture fails, so CI can gate on it.
+**Five guardians are not measured at all.** `implementation-guardian`,
+`spec-alignment-guardian` and `scope-creep-guardian` are measurable, but each
+fixture needs a whole synthetic project around it, a plan, a specification or a
+commit message, so they are deferred on cost per fixture.
+`doc-consistency-guardian` and `ux-language-guardian` produce judgment rather
+than an invariant and need a rubric first.
+
+The three deterministic hooks are not evaluated and never will be. They already
+carry 128 test scenarios, and they are code, so they take tests. Reviewers and
+skills are not evaluated either, on principle. Evaluating them would mean
+turning them into rules, which collapses the distinction this set exists to
+keep.
+
+## The freshness lock
+
+`evals/freshness-gate.sh` is wired into `.githooks/pre-push`. If a push edits
+one of the three measured guardians (`agents/security-guardian.md`,
+`agents/no-shortcuts-guardian.md`, `agents/test-coverage-guardian.md`) without
+also adding a line to `evals/scores.jsonl` in the same push that records a
+passing live run, the push is refused. Its test lives at
+`tests/test-eval-freshness.sh` and covers six scenarios: it stays inert on a
+change that touches no measured guardian, it blocks a guardian change with no
+new score, it accepts a guardian change carrying a passing live score, it
+rejects a self-test score because a self-test never calls a guardian, it
+rejects a failing live score, and it stays inert on a guardian this suite does
+not measure.
+
+It exists because an eval nobody runs decays into a promise the README makes
+and nobody checks, which is worse than no eval at all. Thirty-six model calls
+cannot run on every push, so the lock does not run the suite, it only checks
+that somebody did, recently, in this exact push.
+
+It is git-native rather than timestamp-based on purpose. Git does not record
+modification times, so a timestamp comparison would pass or fail depending on
+the order a fresh clone happened to write files, which is a coin toss rather
+than a gate. A git-native check, comparing what a push changes against what it
+also adds to the scoreboard, costs nothing and cannot be fooled by clone order.
 
 ## Adding a fixture
 
-1. `mkdir fixtures/<nnn-short-name>`.
-2. Write `case.json` with `guardian`, `gate`, `expect.status`, `expect.codes`,
-   and a `provenance` line saying which real miss it freezes.
-3. Add the `input` (a diff or file) and a `context.md`.
-4. Add `expected-verdict.txt`, a reference verdict in the guardian's exact format,
-   so `--self-test` can exercise it.
-5. Prefer fixtures drawn from real misses. A fixture that never failed on a real
-   project is a guess about what matters.
+1. `mkdir -p fixtures/<nnn-short-name>/{before,after}`.
+2. Put the pre-change tree in `before/` and only the changed files in `after/`.
+   The diff is derived by the invoker, so it cannot drift out of sync with the
+   code it describes.
+3. Write `case.json` with `guardian`, `gate`, `expect.status`, `expect.codes`,
+   `polarity` (`must-fail` or `must-pass`), and a `provenance` line saying which
+   real class of miss it freezes.
+4. Write `context.md`. It carries the project's rules and nothing else. It must
+   never state the finding, name the fix, or say whether the change is correct.
+   A context that gives away the verdict turns the fixture into a reading test,
+   because the guardian only has to read an instruction rather than detect
+   anything. The original fixture in this set named the finding, named the
+   correct fix, and said the diff did neither, and had to be rewritten once the
+   defect was caught.
+5. Add `expected-verdict.txt` in that guardian's exact verdict format, so
+   `--self-test` can exercise it. The three guardians use three different
+   verdict formats. Read the format from that guardian's own agent file rather
+   than copying another fixture's shape.
+6. Treat every number in `expected-verdict.txt` as a claim, and check it. The
+   parser reads the status line and the finding codes, nothing else, so a wrong
+   `File:` line, a line range in `Inputs read` that points at the wrong lines
+   or does not exist, a `Rule:` citation pointing at unrelated boilerplate, or
+   a label naming a section the citation does not actually name, will never
+   surface on their own. All four of those shipped in the same fixture before
+   review caught them one at a time. Open every file a reference verdict cites
+   and count the lines yourself, do not trust the number you typed.
+7. Keep the balance even. If you add a must-fail fixture, add a must-pass one.
 
-## What comes next (not built here)
+## What comes next
 
-This scaffold is step 1 of three:
+1. ~~Guardian regression fixtures.~~ Done, twelve of them across three
+   guardians.
+2. **Rubric-scored guardians.** Explicit scoring dimensions instead of prose
+   judgment, validated against these fixtures. That is what unlocks the five
+   guardians listed above as unmeasured.
+3. **Trajectory checks.** Assert the required gates G1 to G6 fired, in order,
+   with their verdicts, on a real run. This needs a durable record of which gate
+   fired with which verdict, the same log that observability needs.
+   `scores.jsonl` is the first file in that shape.
 
-1. **Guardian regression fixtures.** Started here, with fixture 001 and one
-   guardian. Grow the set, one real miss at a time.
-2. **Rubric-scored guardians.** Give each guardian explicit scoring dimensions
-   instead of prose judgment. Validate each rubric change against these fixtures.
-3. **Trajectory checks.** Assert that the required gates G1 to G6 fired, in
-   order, with their verdicts, on a real run.
-
-Step 3 needs a durable record of which gate fired with which verdict. That record
-does not exist yet, and it is the same durable outcomes log that observability
-(Phase 4) needs. Build it once and both phases use it. `scores.jsonl` is the
-first file in that shape. A `gate-log.jsonl` in the same format is the natural
-next one.
-
-## Fixture 001, provenance
-
-`001-missed-ownership-filter` freezes the class of miss from the security-hardening
-epic, where a real review caught one endpoint left out of the first permissions
-sweep. The code is synthetic and carries no client identity. It is a BOLA. A
-handler loads a record by id and returns it without checking the record belongs
-to the caller. The security-guardian must return `FAIL` with
-`MISSING_OWNERSHIP_CHECK`.
+**CI is a decision, not an omission.** This repository is public and has no CI
+today. A scheduled workflow means an API key secret in a public repository plus
+care around workflows triggered from forks. In a repository whose subject is
+security, that is new attack surface bought for convenience. Whoever takes
+ownership of the suite can revisit it.
