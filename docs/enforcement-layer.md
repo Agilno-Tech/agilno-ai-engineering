@@ -22,6 +22,7 @@ is a request. That is the gap this layer closes.
 |---|---|---|
 | `safety-gate.sh` | Categories A, B, F command shapes | no (active immediately) |
 | `guardian-gate.sh` (staged secrets) | a commit staging `.env*`, `*.pem`, `*.key`, `secrets/**` | no (active immediately) |
+| `guardian-gate.sh` (staged secret content) | added lines containing a private key block, an AWS or GitHub token, a connection string carrying its own credential, or a secret-named field assigned a long literal | no (active immediately) |
 | `guardian-gate.sh` (`commit -a` guard) | `git commit -a` while unstaged tracked changes exist | no (active immediately) |
 | `guardian-gate.sh` (guardian pass) | commit / PR without a fresh guardian verdict | **yes** (opt-in) |
 | `build-health-gate.sh` | commit / PR when the project does not build | **yes** (needs a config) |
@@ -31,6 +32,38 @@ All three are `PreToolUse` on `Bash`, in that order.
 Two of the three are always on. Build health stays inert until a project
 configures it, because a gate that fires on a project with no stack yet teaches
 people to switch gates off.
+
+### The secret content scan, and its one escape hatch
+
+The path check reads filenames. That is enough for `.env` and `key.pem` and
+useless for a private key pasted into `src/config.ts`, which is the shape most
+leaks actually take. The content check reads the added lines instead, so the
+filename stops mattering.
+
+Two limits are deliberate and worth knowing before you trust it.
+
+**It reads added lines only.** A commit whose whole purpose is to remove a
+leaked credential must not be blocked by the credential it is removing.
+
+**It is heuristics, not proof.** It matches shapes that are a secret and
+nothing else: a `BEGIN ... PRIVATE KEY` block, an AWS key id, a GitHub or Slack
+token, a URL carrying its own password, and a field named like a secret
+assigned a long opaque literal. A connection string whose password is the word
+`password` reads as a documentation placeholder and passes, which is the right
+call far more often than not, and is still a gap you should know about.
+
+A project whose test data contains realistic fake credentials lists those paths
+in `.claude/secret-scan-allow`, one glob per line, `#` for comments:
+
+```
+# deliberate fake credentials, they are the test data
+evals/fixtures/*
+docs/examples/*
+```
+
+Without that file the check is unshippable to anyone doing security testing,
+and making it a file rather than a flag means every exemption is written down
+where the next person can read it.
 
 ### Why two checks are opt-in
 
@@ -131,12 +164,26 @@ Neither replaces the other.
 
 ### What "categories A, B and F" actually covers
 
-`OPERATIONAL_SAFETY.md` defines 30 numbered items across those three categories.
+`OPERATIONAL_SAFETY.md` defines 33 numbered items across those three categories.
 Saying the gate turns all three into a permission prompt would be an overclaim,
 so here is the real split. It is worth stating plainly, because a reader who
-assumes 30 of 30 will trust the gate for something it structurally cannot see.
+assumes 33 of 33 will trust the gate for something it structurally cannot see.
 
-**Gated, 21 of 30.** A1 to A10, B1, B2, B3, B9, B10, F1, F3, F5, F6, F8, F9.
+**Gated, 24 of 33.** A1 to A12, B1, B2, B3, B9, B10, B11, F1, F3, F5, F6, F8, F9.
+
+Three of those were added after an outside review pointed at the gap between
+what the gate claimed and what it matched, and each one had been reachable in a
+way the earlier count did not admit:
+
+| Item | What was walking through |
+|---|---|
+| **A11** `find -delete` / `find -exec rm` | Bulk deletion with no `rm -rf` anywhere in the command, so the A1/A2 check never saw it. |
+| **A12** `DELETE FROM` / `UPDATE` with no `WHERE` | A3 matched `DROP` and `TRUNCATE` only, and an unqualified `DELETE` empties the same table. |
+| **B11** turning the gates off | `guardian-verify.sh disable`, `core.hooksPath`, and rewriting `build-health.conf` were all ungated. The gate was pointed at the project and never at itself. |
+
+Two more shapes now match under items that already existed. `git commit -n` is
+`--no-verify` in short form and only the long spelling was scanned (B1), and a
+leading `+` on a refspec is a force push carrying no flag for A4 to find.
 
 **Structurally out of reach, 6.** B4 (`eslint-disable`), B5 (`@ts-ignore`), B6
 (`: any`), B7 (`it.skip`), B8 (`it.only`) and F7 (hand-edited lockfile) are
@@ -185,8 +232,8 @@ any decision is possible.
 ## Testing
 
 ```bash
-bash tests/test-safety-gate.sh        # 78 scenarios
-bash tests/test-guardian-gate.sh      # 32 scenarios, against real throwaway repos
+bash tests/test-safety-gate.sh        # 110 scenarios
+bash tests/test-guardian-gate.sh      # 47 scenarios, against real throwaway repos
 bash tests/test-build-health-gate.sh  # 18 scenarios
 ```
 

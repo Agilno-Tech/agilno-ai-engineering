@@ -75,6 +75,16 @@
 - **Right:** `docker-compose down` (without `-v`); for volume cleanup, first verify the data is unneeded or that a backup exists.
 - **Why:** Persistent data disappears.
 
+### A11. `find ... -delete` / `find ... -exec rm`
+- **Wrong:** Running the deletion and the search in one step. The expression decides the blast radius and nothing shows you the match set first.
+- **Right:** Run the same expression with `-print` first, read the list, then re-run with `-delete`.
+- **Why:** A wrong `-name` or a missing `-maxdepth` is invisible until the files are gone. `find . -name "*.log" -delete` in the wrong directory is `rm -rf` with extra steps.
+
+### A12. `DELETE FROM` / `UPDATE` with no `WHERE` clause
+- **Wrong:** `DELETE FROM orders;` or `UPDATE users SET active = false;`. Both apply to every row.
+- **Right:** `SELECT count(*)` with the same predicate first, then the statement with an explicit `WHERE`, inside a transaction you can roll back.
+- **Why:** An unqualified statement empties or rewrites the whole table, which is `TRUNCATE` in different words, and A3 already treats that as irreversible.
+
 ### Authorization pattern for Category A (all steps must be satisfied)
 
 1. **Explicit user approval for THAT SPECIFIC action** (past approval does not count).
@@ -138,6 +148,11 @@ If any of the 5 fails → **STOP, escalate to the user.** Never "it is probably 
 - **Wrong:** As a fix for "Permission denied".
 - **Right:** Identify which user/group needs access, set minimum permission (often `750` or `640`).
 - **Why:** World-writable = anyone on the system can write = privilege escalation, malware injection.
+
+### B11. Turning off the gates that enforce this document
+- **Wrong:** `guardian-verify.sh disable`, `git config core.hooksPath <anything else>`, or deleting or rewriting `.claude/hooks/build-health.conf`, to get past a check that is complaining.
+- **Right:** Fix what the check found. If the check itself is wrong, treat it as B says to treat any false positive: open an issue, name the root cause, and get an exemption approved with an expiry.
+- **Why:** Every other rule here points at the project. This one points at the enforcement. Each of these takes one line, leaves the repository looking exactly the same, and means no later commit is checked by anything. A rule that can be switched off quietly is a rule that reports success while doing nothing, which is the failure this whole document exists to prevent.
 
 ### Authorization pattern for Category B
 

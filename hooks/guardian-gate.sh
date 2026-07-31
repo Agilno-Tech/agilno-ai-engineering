@@ -3,12 +3,20 @@
 # guardian-gate.sh — PreToolUse gate on `git commit` and on opening a pull
 # request on any of the three hosts this set supports.
 #
-# Three checks, in order. The first two are ALWAYS ON and need no setup. The
-# third is OPT-IN and stays dormant until the project enables it.
+# Four checks, in order. The first three are ALWAYS ON and need no setup. The
+# last is OPT-IN and stays dormant until the project enables it.
 #
 #   1. SENSITIVE_PATH  — block a commit that stages a secret: .env* / *.env
 #      (except .env.example/.sample/.template), *.pem/*.key/*.p12/*.pfx, and
 #      anything under a secrets/ directory. Deletions are exempt. Always on.
+#
+#   1b. SENSITIVE_CONTENT, block a commit whose ADDED lines contain something
+#      shaped like a live credential, whatever the file happens to be called.
+#      Check 1 reads names, so a private key pasted into an ordinary .ts file
+#      walked straight past it. Added lines only, so a commit that REMOVES a
+#      leak is not blocked by the leak it is deleting.
+#      `.claude/secret-scan-allow` exempts paths whose fake credentials are the
+#      whole point, such as eval fixtures. Always on.
 #
 #   2. COMMIT_ALL_FLAG — block `git commit -a/-am/--all` when unstaged tracked
 #      changes exist. Auto-staging at commit time would commit content that no
@@ -155,6 +163,78 @@ recognise), rename it to .env.example / .env.sample / .env.template."
   fi
 fi
 
+# --- 1b. sensitive-content check (commit only) -------------------------------
+# Check 1 reads filenames. This one reads what is being added, because a private
+# key pasted into an ordinary .ts file has a perfectly innocent name and walked
+# straight through the check above.
+#
+# Two deliberate limits:
+#   - ADDED lines only. A commit whose whole purpose is to REMOVE a leaked key
+#     must not be blocked by the leak it is deleting.
+#   - Heuristics, not proof. A weak literal password with no digit in it reads
+#     as a documentation placeholder here and passes. The check is aimed at the
+#     shapes that are unambiguous.
+#
+# .claude/secret-scan-allow (one path glob per line, # comments) exempts paths
+# whose fake credentials are the point: eval fixtures, documentation samples,
+# security test data. Without it this check is unshippable to any project whose
+# test data looks realistic.
+if [ "${is_commit}" -eq 1 ]; then
+  SECRET_ALLOW=".claude/secret-scan-allow"
+
+  is_secret_allowed() {
+    [ -f "${SECRET_ALLOW}" ] || return 1
+    local pat
+    while IFS= read -r pat || [ -n "${pat}" ]; do
+      case "${pat}" in ''|'#'*) continue ;; esac
+      case "$1" in ${pat}) return 0 ;; esac
+    done < "${SECRET_ALLOW}"
+    return 1
+  }
+
+  leaks=""
+  while IFS= read -r -d '' p; do
+    is_secret_allowed "${p}" && continue
+    added="$(git diff --cached -U0 -- "${p}" </dev/null 2>/dev/null | sed -n 's/^+//p' || true)"
+    [ -n "${added}" ] || continue
+
+    hit=""
+    # Shapes that are a secret and nothing else.
+    if printf '%s\n' "${added}" | grep -q -E -i \
+        -e '\-\-\-\-\-BEGIN [A-Z ]*PRIVATE KEY\-\-\-\-\-' \
+        -e 'AKIA[0-9A-Z]{16}' \
+        -e 'gh[pousr]_[A-Za-z0-9]{36}' \
+        -e 'xox[baprs]-[A-Za-z0-9-]{10,}' \
+        -e '(secret|token|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9+/_=.-]{20,}["'"'"']' \
+        2>/dev/null; then
+      hit=1
+    fi
+    # A connection string carrying its own credential. The password has to be at
+    # least 8 characters AND contain a digit, which is what separates a real one
+    # from `postgres://user:password@localhost` in a README.
+    if [ -z "${hit}" ] && printf '%s\n' "${added}" \
+        | grep -E -i '://[^[:space:]/:@]+:[^[:space:]/@]{8,}@' 2>/dev/null \
+        | grep -q -E '://[^[:space:]/:@]+:[^[:space:]/@]*[0-9]' 2>/dev/null; then
+      hit=1
+    fi
+
+    [ -n "${hit}" ] && leaks="${leaks}  ${p}"$'\n'
+  done < <(git diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null || true)
+
+  if [ -n "${leaks}" ]; then
+    block "SENSITIVE_CONTENT" "These staged files add something shaped like a live credential:
+
+${leaks}
+OPERATIONAL_SAFETY.md Category E: a committed secret is public the moment it is
+pushed, and rewriting history does not un-leak it. Move the value into your
+local .env, read it through the environment, and stage the code again.
+
+If the credential is deliberately fake and the file is test data or a
+documentation sample, add its path to ${SECRET_ALLOW}, one glob per line. Doing
+that is a decision worth writing down, which is why it is a file and not a flag."
+  fi
+fi
+
 # --- 2. commit -a / --all guard (commit only) --------------------------------
 if [ "${is_commit}" -eq 1 ]; then
   has_all=0
@@ -250,17 +330,36 @@ fi
 # content changed since, the verdict does not cover it.
 if [ "${is_commit}" -eq 1 ]; then
   recorded="$(sed -n 's/^staged_digest=//p' "${marker}" 2>/dev/null | head -n1 || true)"
-  if [ -n "${recorded}" ]; then
-    current="$(git diff --cached 2>/dev/null | shasum -a 256 2>/dev/null | awk '{print $1}' || true)"
-    if [ -n "${current}" ] && [ "${recorded}" != "${current}" ]; then
-      block "GUARDIAN_PASS_DIGEST_MISMATCH" "The staged diff changed after the guardian verdict was recorded.
+  if [ -z "${recorded}" ]; then
+    block "GUARDIAN_PASS_NO_DIGEST" "${marker} records no staged_digest.
+
+A marker is a verdict about one specific staged diff, and without the digest
+there is no way to tell which diff it covered. ${VERIFY_HINT} pass always
+writes the line, so a marker missing it was not written by it.
+
+Failing closed: an unverifiable marker is not a pass. Delete the marker and
+re-run: ${VERIFY_HINT} pass"
+  fi
+
+  current="$(git diff --cached 2>/dev/null | shasum -a 256 2>/dev/null | awk '{print $1}' || true)"
+  if [ -z "${current}" ]; then
+    block "GUARDIAN_PASS_DIGEST_UNREADABLE" "Could not compute the digest of the staged diff.
+
+The marker records ${recorded}, but there is nothing to compare it against, so
+the gate cannot tell whether the verdict still covers what is staged. This
+usually means git or shasum is unavailable on PATH.
+
+Failing closed, for the same reason an unreadable marker mtime fails closed."
+  fi
+
+  if [ "${recorded}" != "${current}" ]; then
+    block "GUARDIAN_PASS_DIGEST_MISMATCH" "The staged diff changed after the guardian verdict was recorded.
 
   recorded: ${recorded}
   current:  ${current}
 
 The pass covers the diff it was issued for, not this one. Re-run the guardians
 and then: ${VERIFY_HINT} pass"
-    fi
   fi
 fi
 

@@ -42,7 +42,7 @@
 #   - B4 to B8 and F7 are patterns inside a FILE, not shapes of a command, so a
 #     PreToolUse Bash hook cannot see them at all. no-shortcuts-guardian Groups
 #     2 and 4 catch them in the diff. See docs/enforcement-layer.md for the
-#     full 21-gated / 6-out-of-reach / 3-carve-out split.
+#     full 24-gated / 6-out-of-reach / 3-carve-out split.
 #   - `npm install -g` (F2) and `kill -9` (F10). Both are routine local tooling
 #     actions whose blast radius is the developer's own machine. If a project
 #     wants them gated, add them — the pattern block is the only edit needed.
@@ -194,6 +194,21 @@ is_simple_command() {
 
 # --- Category A — destructive -----------------------------------------------
 
+# A11 bulk deletion driven by find. `-delete` and `-exec rm` reach the same blast
+# radius as A1/A2 through a different verb, and a bare `find . -delete` carries no
+# rm and no recursive flag for the checks below to see. Placed FIRST so that a
+# `find -exec rm -rf` cites the rule that actually describes it.
+if has_word "find"; then
+  if has_word "-delete"; then
+    ask "A11" "find -delete removes every path the expression matched; one wrong -name and the match set is not the one you pictured."
+  fi
+  if has_word "-exec" || has_word "-execdir"; then
+    if has_word "rm" || has_word "unlink" || has_word "shred"; then
+      ask "A11" "find -exec rm deletes by pattern across a whole tree; the expression decides the blast radius and nothing echoes it back first."
+    fi
+  fi
+fi
+
 # A1/A2 recursive rm. Gated on the recursive flag alone (with or without -f):
 # the blast radius comes from recursion, not from skipping the prompt.
 if has_word "rm"; then
@@ -235,11 +250,48 @@ case "${upper_match}" in
     ;;
 esac
 
+# A12 unqualified DELETE or UPDATE. Without a WHERE clause these
+# empty or rewrite the whole table, which is the TRUNCATE blast radius written a
+# different way. The WHERE test is over the whole command, so two statements in
+# one call where only the second is qualified will pass. That is a known limit of
+# scanning a string instead of parsing SQL, and it errs toward not nagging.
+case "${upper_match}" in
+  *"DELETE FROM"*)
+    case "${upper_match}" in
+      *WHERE*) : ;;
+      *) ask "A12" "DELETE FROM with no WHERE clause empties the entire table; requires an env check and a verified backup first." ;;
+    esac
+    ;;
+esac
+case "${upper_match}" in
+  *"UPDATE "*" SET "*)
+    case "${upper_match}" in
+      *WHERE*) : ;;
+      *) ask "A12" "UPDATE with no WHERE clause rewrites every row in the table; requires an env check and a verified backup first." ;;
+    esac
+    ;;
+esac
+
 # A4 force push.
 if has_word "git" && has_word "push"; then
   if has_word "--force" || has_word "--force-with-lease" || has_short_flag_with "f"; then
     ask "A4" "force push — rewrites remote history and can lose other people's commits."
   fi
+  # A leading + on a refspec forces that ref with no flag anywhere in the
+  # command, so the flag checks above never see it. A bare `+` token, which is
+  # how `find -exec ... {} +` ends, is excluded, and this block only runs on a
+  # git push anyway.
+  set -f
+  for w in ${command_match}; do
+    case "${w}" in
+      '+') : ;;
+      +*)
+        set +f
+        ask "A4" "a leading + on a refspec is a force push written without a flag, and it rewrites remote history the same way."
+        ;;
+    esac
+  done
+  set +f
 fi
 
 # A5 git reset --hard.
@@ -303,6 +355,44 @@ fi
 
 if has_word "--no-verify"; then
   ask "B1" "--no-verify skips pre-commit/pre-push hooks (lint, secret scan, and any gate wired there)."
+fi
+# B1 short form. `-n` on git commit IS --no-verify, and the check above scanned
+# only for the long spelling. Scoped to git commit because -n is a dry run on
+# git clean and git push, and an ordinary flag on sort, grep and head. A commit
+# message that happens to contain a bare `-n` token will also ask, which is the
+# cheap direction.
+if has_word "git" && has_word "commit" && has_short_flag_with "n"; then
+  ask "B1" "git commit -n is --no-verify in short form; it skips the pre-commit hooks (lint, secret scan, and any gate wired there)."
+fi
+
+# --- Category B11, turning this set off -------------------------------------
+# Every rule in this file points the gate at the project. These three point it
+# at the gate. Each one stops the enforcement while leaving everything looking
+# normal, which is the property that makes them worth a prompt. Placed above
+# Category F so that core.hooksPath cites this rule rather than the generic F9.
+
+# The guardian-pass requirement.
+if has_token_substr "guardian-verify" && has_word "disable"; then
+  ask "B11" "guardian-verify.sh disable removes the guardian-pass requirement, so commits and pull requests stop needing a verdict."
+fi
+
+# The path git reads its hooks from. One line here silently disables every hook
+# in the repository, including the pre-push gate.
+if has_word "git" && has_word "config" && has_token_substr "core.hooksPath"; then
+  ask "B11" "changing core.hooksPath points git away from the repository's own hooks, which turns off the pre-push gate for every future push."
+fi
+
+# The build-health config. Reading it is a read. Rewriting, moving or deleting
+# it changes what the build-health gate will accept.
+if has_token_substr "build-health.conf"; then
+  if has_word "rm" || has_word "mv" || has_word "tee" || has_word "truncate" || has_word "sed"; then
+    ask "B11" "removing or rewriting build-health.conf changes what the build-health gate enforces, and the gate cannot report a config it no longer has."
+  fi
+  case "${command_match}" in
+    *">"*)
+      ask "B11" "redirecting output over build-health.conf rewrites what the build-health gate enforces."
+      ;;
+  esac
 fi
 if has_word "--no-gpg-sign"; then
   ask "B2" "--no-gpg-sign bypasses commit signing."

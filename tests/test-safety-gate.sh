@@ -118,9 +118,23 @@ scenario "A3: lowercase drop table asks";                      expect_ask 'psql 
 scenario "A3: TRUNCATE asks";                                  expect_ask 'psql -c "TRUNCATE orders"' "A3"
 scenario "A3: a plain SELECT passes";                          expect_allow 'psql -c "SELECT 1"'
 
+# An unqualified DELETE or UPDATE empties or rewrites a whole table, which is the
+# TRUNCATE blast radius A3 already gates, reached by a different statement. It
+# gets its own item because the rule is the missing WHERE, not the verb.
+scenario "A12: DELETE FROM without WHERE asks";                expect_ask 'psql -c "DELETE FROM orders"' "A12"
+scenario "A12: lowercase delete from without where asks";      expect_ask 'psql -c "delete from orders"' "A12"
+scenario "A12: DELETE FROM with WHERE passes";                 expect_allow 'psql -c "DELETE FROM orders WHERE id = 7"'
+scenario "A12: UPDATE without WHERE asks";                     expect_ask 'psql -c "UPDATE users SET active = false"' "A12"
+scenario "A12: UPDATE with WHERE passes";                      expect_allow 'psql -c "UPDATE users SET active = false WHERE id = 7"'
+scenario "A12: the word update outside SQL passes";            expect_allow 'npm run update-schema'
+
 scenario "A4: git push --force asks";                          expect_ask 'git push --force origin main' "A4"
 scenario "A4: git push -f asks";                               expect_ask 'git push -f origin main' "A4"
 scenario "A4: --force-with-lease asks";                        expect_ask 'git push --force-with-lease' "A4"
+# A leading + on a refspec is a force push with no flag anywhere in the command.
+scenario "A4: git push origin +main asks";                     expect_ask 'git push origin +main' "A4"
+scenario "A4: a fully qualified + refspec asks";               expect_ask 'git push origin +refs/heads/main:refs/heads/main' "A4"
+scenario "A4: an ordinary refspec passes";                     expect_allow 'git push origin main:main'
 scenario "A4: plain git push passes (D1 is process-gated)";    expect_allow 'git push origin feature/x'
 
 scenario "A5: git reset --hard asks";                          expect_ask 'git reset --hard HEAD~1' "A5"
@@ -146,15 +160,56 @@ scenario "A10: compose down (no -v) passes";                   expect_allow 'doc
 scenario "A10: docker volume rm asks";                         expect_ask 'docker volume rm app_pgdata' "A10"
 scenario "A10: docker system prune asks";                      expect_ask 'docker system prune' "A10"
 
+printf '\n== Category A11, bulk deletion through find ==\n'
+
+# `find -delete` and `find -exec rm` delete by pattern across a whole tree, which
+# is the A1/A2 blast radius reached by a different verb. The carve-out stays
+# tight: a find that only lists is a read.
+scenario "A11: find -delete asks";                             expect_ask 'find . -name "*.log" -delete' "A11"
+scenario "A11: find -exec rm asks";                            expect_ask 'find . -name "*.tmp" -exec rm {} \;' "A11"
+scenario "A11: find -exec rm -rf asks";                        expect_ask 'find /var -type d -exec rm -rf {} +' "A11"
+scenario "A11: find -delete on an absolute path asks";         expect_ask 'find /tmp/build -delete' "A11"
+scenario "A11: a listing find passes";                         expect_allow 'find . -name "*.ts"'
+scenario "A11: find piped to a reader passes";                 expect_allow 'find . -name "*.ts" | head -20'
+
 printf '\n== Category B — bypass ==\n'
 
 scenario "B1: --no-verify asks";                               expect_ask 'git commit --no-verify -m fix' "B1"
+# `-n` is the same bypass with a shorter spelling, and the gate scanned only for
+# the long form. Scoped to git commit, because -n is a dry-run flag on git clean
+# and git push, and an ordinary flag on sort, grep and head.
+scenario "B1: git commit -n asks";                             expect_ask 'git commit -n -m fix' "B1"
+scenario "B1: git commit -nm asks";                            expect_ask 'git commit -nm "fix"' "B1"
+scenario "B1: git clean -n stays a dry run";                   expect_allow 'git clean -n'
+scenario "B1: git push -n stays a dry run";                    expect_allow 'git push -n origin main'
+scenario "B1: sort -n passes";                                 expect_allow 'sort -n values.txt'
 scenario "B2: --no-gpg-sign asks";                             expect_ask 'git commit --no-gpg-sign -m fix' "B2"
 scenario "B3: --ignore-scripts asks";                          expect_ask 'npm install --ignore-scripts' "B3"
 scenario "B10: chmod 777 asks";                                expect_ask 'chmod 777 ./run.sh' "B10"
 scenario "B10: chmod -R 777 asks";                             expect_ask 'chmod -R 777 ./dist' "B10"
 scenario "B10: chmod 640 passes";                              expect_allow 'chmod 640 ./secrets.env'
 scenario "B: an ordinary commit passes";                       expect_allow 'git commit -m "feat: add x"'
+
+printf '\n== Category B11, turning this set off ==\n'
+
+# Every other rule points the gate at the project. These point it at itself.
+# Disabling the guardian requirement, redirecting git away from the hooks that
+# run it, or rewriting the build-health config are all one move: the enforcement
+# stops and nothing says so.
+scenario "B11: guardian-verify.sh disable asks";               expect_ask 'bash scripts/guardian-verify.sh disable' "B11"
+scenario "B11: disable through an absolute path asks";         expect_ask '/opt/plugin/scripts/guardian-verify.sh disable' "B11"
+scenario "B11: guardian-verify.sh pass passes";                expect_allow 'bash scripts/guardian-verify.sh pass'
+scenario "B11: guardian-verify.sh enable passes";              expect_allow 'bash scripts/guardian-verify.sh enable'
+
+scenario "B11: local core.hooksPath asks";                     expect_ask 'git config core.hooksPath /dev/null' "B11"
+scenario "B11: global core.hooksPath asks";                    expect_ask 'git config --global core.hooksPath /dev/null' "B11"
+scenario "B11: unsetting core.hooksPath asks";                 expect_ask 'git config --unset core.hooksPath' "B11"
+scenario "B11: an ordinary local git config passes";           expect_allow 'git config user.email dev@example.com'
+
+scenario "B11: deleting build-health.conf asks";               expect_ask 'rm .claude/hooks/build-health.conf' "B11"
+scenario "B11: overwriting build-health.conf asks";            expect_ask 'echo "SKIP=1" > .claude/hooks/build-health.conf' "B11"
+scenario "B11: moving build-health.conf away asks";            expect_ask 'mv .claude/hooks/build-health.conf /tmp/x' "B11"
+scenario "B11: reading build-health.conf passes";              expect_allow 'cat .claude/hooks/build-health.conf'
 
 printf '\n== Category F — state-changing ==\n'
 

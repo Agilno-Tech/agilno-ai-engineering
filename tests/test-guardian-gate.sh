@@ -199,6 +199,47 @@ echo b >> "${REPO}/a.txt"; git -C "${REPO}" add a.txt
 echo c >> "${REPO}/a.txt"; git -C "${REPO}" add a.txt
 expect_block 'git commit -m "changed after pass"' "GUARDIAN_PASS_DIGEST_MISMATCH"
 
+# A marker is only a verdict about a diff if it names the diff. guardian-verify.sh
+# always writes staged_digest=, so a marker without one was not written by it, and
+# the gate cannot tell what the pass covered. Same principle the mtime checks
+# above already apply: an unverifiable marker is not a pass.
+scenario "a marker with no staged_digest line blocks"
+fresh_repo; echo a > "${REPO}/a.txt"; git -C "${REPO}" add a.txt
+git -C "${REPO}" commit -qm init
+(cd "${REPO}" && bash scripts/guardian-verify.sh enable >/dev/null)
+echo b >> "${REPO}/a.txt"; git -C "${REPO}" add a.txt
+head_sha="$(git -C "${REPO}" rev-parse HEAD)"
+printf 'head=%s\nrecorded_by=someone\n' "${head_sha}" > "${REPO}/.claude/guardian-pass/${head_sha}.ok"
+expect_block 'git commit -m "hand-written marker"' "GUARDIAN_PASS_NO_DIGEST"
+
+scenario "a marker with an empty staged_digest blocks"
+printf 'head=%s\nstaged_digest=\n' "${head_sha}" > "${REPO}/.claude/guardian-pass/${head_sha}.ok"
+expect_block 'git commit -m "empty digest"' "GUARDIAN_PASS_NO_DIGEST"
+
+# The other half of the same hole. If the gate cannot compute the current digest
+# it cannot compare, and comparing nothing must not read as a match.
+scenario "an uncomputable current digest blocks"
+fresh_repo; echo a > "${REPO}/a.txt"; git -C "${REPO}" add a.txt
+git -C "${REPO}" commit -qm init
+(cd "${REPO}" && bash scripts/guardian-verify.sh enable >/dev/null)
+echo b >> "${REPO}/a.txt"; git -C "${REPO}" add a.txt
+(cd "${REPO}" && bash scripts/guardian-verify.sh pass >/dev/null)
+mkdir -p "${REPO}/shim"
+printf '#!/bin/sh\nexit 1\n' > "${REPO}/shim/shasum"
+chmod +x "${REPO}/shim/shasum"
+rc=0
+GATE_STDERR="$(cd "${REPO}" && PATH="${REPO}/shim:${PATH}" \
+  jq -n '{tool_name:"Bash", tool_input:{command:"git commit -m x"}}' \
+  | PATH="${REPO}/shim:${PATH}" bash .claude/hooks/guardian-gate.sh 2>&1 >/dev/null)" || rc=$?
+if [ "${rc}" -ne 2 ]; then
+  nok "expected BLOCK (2), got ${rc}"
+else
+  case "${GATE_STDERR}" in
+    *GUARDIAN_PASS_DIGEST_UNREADABLE*) ok ;;
+    *) nok "blocked but reason was not GUARDIAN_PASS_DIGEST_UNREADABLE: ${GATE_STDERR}" ;;
+  esac
+fi
+
 scenario "an expired pass blocks"
 fresh_repo; echo a > "${REPO}/a.txt"; git -C "${REPO}" add a.txt
 git -C "${REPO}" commit -qm init
@@ -216,6 +257,98 @@ expect_block 'git commit -m "future"' "GUARDIAN_PASS_FUTURE"
 scenario "disabling makes the gate inert again"
 (cd "${REPO}" && bash scripts/guardian-verify.sh disable >/dev/null)
 expect_allow 'git commit -m "after disable"'
+
+printf '\n== Sensitive content, not just sensitive filenames ==\n'
+
+# The path check above only reads filenames, so a private key pasted into an
+# ordinary source file walked straight through it. These scan what is actually
+# being added.
+#
+# Every specimen below is ASSEMBLED at runtime rather than written out whole.
+# This file is scanned by the very check it tests, and by verify-set.sh, and the
+# repository's own rule is that a gate which reads itself may not contain a
+# specimen of what it looks for. Written literally, these lines would block any
+# commit that touches this file, on any machine where the plugin is installed.
+#
+# Our own patterns are not the only reader. GitHub push protection rejected an
+# earlier version of this file over a specimen that carried a real provider's
+# key prefix, which our check did not care about and their scanner did. So the
+# values that stay whole below carry NO provider prefix at all. They are long
+# and opaque, which is all the rule under test actually requires.
+KEY_HEAD="-----BEGIN"; KEY_TAIL="PRIVATE KEY-----"
+AWS_PREFIX="AKIA"; AWS_BODY="IOSFODNN7EXAMPLE"
+GH_PREFIX="ghp"; GH_BODY="016C7Ab4Ef8gH9iJ0kL1mN2oP3qR4sT5uV6w"
+DSN_PW="Rk8vQz2mNp4wLx7T"
+LONG_LITERAL="Zx7Qv2Ln9Kt4Rb8Ms3Wp6Hd1Jc5Yf0"
+
+scenario "a staged private key block blocks"
+fresh_repo; echo init > "${REPO}/a.txt"; git -C "${REPO}" add a.txt
+git -C "${REPO}" commit -qm init
+printf 'export const k = `%s RSA %s\nMIIEow==\n`;\n' "${KEY_HEAD}" "${KEY_TAIL}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add key"' "SENSITIVE_CONTENT"
+
+scenario "an OPENSSH private key header blocks"
+printf '%s OPENSSH %s\n' "${KEY_HEAD}" "${KEY_TAIL}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add key"' "SENSITIVE_CONTENT"
+
+scenario "a staged AWS access key id blocks"
+printf 'const id = "%s%s";\n' "${AWS_PREFIX}" "${AWS_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add id"' "SENSITIVE_CONTENT"
+
+scenario "a staged GitHub token blocks"
+printf 'const t = "%s_%s";\n' "${GH_PREFIX}" "${GH_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add token"' "SENSITIVE_CONTENT"
+
+scenario "a connection string with an inline password blocks"
+printf 'export const c = { url: "postgres://svc:%s@db.internal:5432/app" };\n' "${DSN_PW}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add dsn"' "SENSITIVE_CONTENT"
+
+scenario "a secret name assigned a long literal blocks"
+printf 'const cfg = { apiKey: "%s" };\n' "${LONG_LITERAL}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add key"' "SENSITIVE_CONTENT"
+
+scenario "ordinary source passes"
+printf 'export function add(a: number, b: number) { return a + b; }\n' > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_allow 'git commit -m "add helper"'
+
+scenario "reading the secret from the environment passes"
+printf 'const password = process.env.DB_PASSWORD;\nconst url = process.env.DATABASE_URL;\n' > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_allow 'git commit -m "read env"'
+
+scenario "a placeholder connection string passes"
+printf "const url = 'postgres://user:password@localhost:5432/app';\n" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_allow 'git commit -m "docs example"'
+
+scenario "deleting a line that held a key passes"
+printf 'const id = "%s%s";\n' "${AWS_PREFIX}" "${AWS_BODY}" > "${REPO}/leftover.ts"
+git -C "${REPO}" add leftover.ts
+git -C "${REPO}" -c core.hooksPath=/dev/null commit -qm "pre-existing"
+rm "${REPO}/leftover.ts"
+git -C "${REPO}" add -A leftover.ts
+expect_allow 'git commit -m "remove the key"'
+
+scenario "a path listed in .claude/secret-scan-allow is exempt"
+fresh_repo; echo init > "${REPO}/a.txt"; git -C "${REPO}" add a.txt
+git -C "${REPO}" commit -qm init
+mkdir -p "${REPO}/.claude" "${REPO}/evals/fixtures"
+printf '# deliberate fake credentials, they are the test data\nevals/fixtures/*\n' > "${REPO}/.claude/secret-scan-allow"
+printf 'const id = "%s%s";\n' "${AWS_PREFIX}" "${AWS_BODY}" > "${REPO}/evals/fixtures/case.ts"
+git -C "${REPO}" add evals/fixtures/case.ts
+expect_allow 'git commit -m "fixture"'
+
+scenario "the allowlist exempts only what it names"
+printf 'const id = "%s%s";\n' "${AWS_PREFIX}" "${AWS_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "elsewhere"' "SENSITIVE_CONTENT"
 
 printf '\n== Packaging ==\n'
 
