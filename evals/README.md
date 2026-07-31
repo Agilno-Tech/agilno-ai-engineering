@@ -41,7 +41,8 @@ The rule this suite follows is **the system leads the docs**. A page that says
   rather than merely written that way.
 - **Scoreboard** (`scores.jsonl`). Append-only, one line per run, with a
   timestamp, commit, mode and model. The record over time is what makes this an
-  eval and not a demo.
+  eval and not a demo. It is git-ignored, so it is per machine and says what
+  this laptop has paid model calls to measure.
 - **Freshness lock** (`freshness-gate.sh`, wired into `.githooks/pre-push`). See
   below.
 
@@ -117,26 +118,47 @@ keep.
 
 `evals/freshness-gate.sh` is wired into `.githooks/pre-push`. If a push edits
 one of the three measured guardians (`agents/security-guardian.md`,
-`agents/no-shortcuts-guardian.md`, `agents/test-coverage-guardian.md`) without
-also adding a line to `evals/scores.jsonl` in the same push that records a
-passing live run, the push is refused. Its test lives at
-`tests/test-eval-freshness.sh` and covers six scenarios: it stays inert on a
-change that touches no measured guardian, it blocks a guardian change with no
-new score, it accepts a guardian change carrying a passing live score, it
-rejects a self-test score because a self-test never calls a guardian, it
-rejects a failing live score, and it stays inert on a guardian this suite does
-not measure.
+`agents/no-shortcuts-guardian.md`, `agents/test-coverage-guardian.md`), the gate
+asks one question. Has this machine scored the guardian in the shape it is
+about to be pushed in.
+
+It answers by reading the local working-tree `evals/scores.jsonl`, taking the
+newest record that is both `"mode":"live"` and `"outcome":"PASS"`, reading the
+`commit` that record was taken at, and asking git whether any measured guardian
+has changed between that commit and the ref being pushed. Nothing changed means
+the score still describes the guardians exactly, and the push goes through.
+Anything changed means the score on record describes a guardian that is no
+longer the one being pushed, and the push is refused.
 
 It exists because an eval nobody runs decays into a promise the README makes
 and nobody checks, which is worse than no eval at all. Thirty-six model calls
 cannot run on every push, so the lock does not run the suite, it only checks
-that somebody did, recently, in this exact push.
+that somebody did, on this machine, for these guardians.
 
-It is git-native rather than timestamp-based on purpose. Git does not record
+Three properties are deliberate.
+
+**It reads the working tree, not the push diff.** `evals/scores.jsonl` is
+git-ignored. A scoreboard is per machine, it says what this laptop has actually
+paid model calls to measure, and it carries real model output, so it is not
+repository content. A file git never sees can never appear in a push diff, so a
+gate that looked there would refuse every guardian edit forever, including its
+own fix.
+
+**The comparison is git-native, not timestamp-based.** Git does not record
 modification times, so a timestamp comparison would pass or fail depending on
 the order a fresh clone happened to write files, which is a coin toss rather
-than a gate. A git-native check, comparing what a push changes against what it
-also adds to the scoreboard, costs nothing and cannot be fooled by clone order.
+than a gate.
+
+**Every unclear state refuses.** No scoreboard, no passing live record, a record
+with no `commit` field, or a `commit` that no longer resolves in this repository
+all refuse. That last one bites after a rebase or an amend, because rewriting
+history rewrites shas, and a record pointing at a sha that no longer exists
+proves nothing. Re-run the suite, or if the rewrite provably left every tree
+untouched, correct the `commit` field in your local scoreboard to the new sha.
+
+Its test lives at `tests/test-eval-freshness.sh` and covers eighteen scenarios,
+twelve driving the gate script directly and six driving `.githooks/pre-push`
+through real stdin.
 
 ## Adding a fixture
 

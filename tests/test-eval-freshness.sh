@@ -13,12 +13,17 @@ ok()  { echo "  ok    $*"; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# evals/scores.jsonl is git-ignored in the real repository, so every fixture
+# here ignores it too. That is the whole point of the redesign: the gate reads
+# the local working tree, because a file git never sees can never turn up in a
+# push diff.
 BASE=""
 setup() {
   rm -rf "$TMP/r"; mkdir -p "$TMP/r/agents" "$TMP/r/evals"
   cd "$TMP/r"
   git init -q
   cp "$REPO/evals/freshness-gate.sh" evals/
+  printf 'evals/scores.jsonl\n' > .gitignore
   echo "guardian" > agents/security-guardian.md
   echo "guardian" > agents/no-shortcuts-guardian.md
   echo "other"    > agents/scope-creep-guardian.md
@@ -32,6 +37,13 @@ setup() {
 commit_all() {
   git add -A
   git -c user.email=t@t -c user.name=t commit -qm "$1"
+}
+
+# score <commit-ish> <mode> <outcome>. Writes one scoreboard record, in the
+# shape run.mjs writes, into the working tree only.
+score() {
+  printf '{"ts":"2026-07-31T00:00:00Z","commit":"%s","mode":"%s","outcome":"%s","total":12}\n' \
+    "$(git rev-parse --short "$1")" "$2" "$3" >> evals/scores.jsonl
 }
 
 # 1. an unrelated change must pass
@@ -54,22 +66,22 @@ else
   ok "blocks a guardian change with no live score"
 fi
 
-# 3. a measured guardian changed together with a passing live score must pass
+# 3. a passing live score taken at the commit being pushed must pass
 setup
 echo "edited" >> agents/security-guardian.md
-echo '{"mode":"live","outcome":"PASS","total":12}' >> evals/scores.jsonl
-commit_all "edit plus score"
+commit_all edit
+score HEAD live PASS
 if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
-  ok "accepts a guardian change with a passing live score"
+  ok "accepts a guardian change covered by a passing live score"
 else
-  bad "rejected a guardian change that carried a passing live score"
+  bad "rejected a guardian change that the scoreboard already covers"
 fi
 
 # 4. a self-test score must not satisfy the gate
 setup
 echo "edited" >> agents/security-guardian.md
-echo '{"mode":"self-test","outcome":"PASS","total":12}' >> evals/scores.jsonl
-commit_all "edit plus self-test"
+commit_all edit
+score HEAD self-test PASS
 if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
   bad "accepted a self-test score, which calls no guardian at all"
 else
@@ -79,8 +91,8 @@ fi
 # 5. a failing live score must not satisfy the gate
 setup
 echo "edited" >> agents/security-guardian.md
-echo '{"mode":"live","outcome":"FAILED","total":12}' >> evals/scores.jsonl
-commit_all "edit plus failing score"
+commit_all edit
+score HEAD live FAILED
 if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
   bad "accepted a failing live score"
 else
@@ -97,20 +109,91 @@ else
   bad "fired on a guardian the suite does not measure"
 fi
 
-# 7. two different added lines must not together satisfy the gate. One line
-# carries "mode":"live" but an inconclusive outcome, a different line carries
+# 7. two different records must not together satisfy the gate. One line carries
+# "mode":"live" but an inconclusive outcome, a different line carries
 # "outcome":"PASS" but from a self-test. Neither is a real passing live run,
-# and reading the two markers independently over the whole diff would treat
+# and reading the two markers independently over the whole file would treat
 # them as if they added up to one.
 setup
 echo "edited" >> agents/security-guardian.md
-echo '{"mode":"live","outcome":"INCONCLUSIVE","total":12}' >> evals/scores.jsonl
-echo '{"mode":"self-test","outcome":"PASS","total":12}' >> evals/scores.jsonl
-commit_all "edit plus two look-alike lines"
+commit_all edit
+score HEAD live INCONCLUSIVE
+score HEAD self-test PASS
 if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
-  bad "accepted two lines that only satisfy the markers when read independently"
+  bad "accepted two records that only satisfy the markers when read independently"
 else
-  ok "requires both markers on the same added line"
+  ok "requires both markers on the same record"
+fi
+
+# 8. THE REDESIGN. A passing live score that predates the guardian edit must
+# not satisfy the gate. This is the case the old push-diff design could not
+# see: it only asked whether a passing live line was added somewhere in the
+# push, never whether that line described the guardian being pushed.
+setup
+score HEAD live PASS
+echo "edited" >> agents/security-guardian.md
+commit_all "edit after the score was taken"
+if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
+  bad "accepted a passing live score taken before the guardian was edited"
+else
+  ok "rejects a score that predates the guardian change"
+fi
+
+# 9. a score taken at an earlier commit still counts when no measured guardian
+# has changed since. The gate asks whether the guardians moved, not whether the
+# score happens to name the tip.
+setup
+echo "edited" >> agents/security-guardian.md
+commit_all edit
+score HEAD live PASS
+echo "more" >> README.md
+commit_all "docs after the score"
+if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
+  ok "an earlier score still counts while the guardians have not moved"
+else
+  bad "rejected a score that still describes the guardians exactly"
+fi
+
+# 10. the newest passing live record wins. An older one that covers the tip
+# must not rescue a newer one that does not.
+setup
+echo "edited" >> agents/security-guardian.md
+commit_all edit
+score HEAD live PASS
+echo "edited again" >> agents/security-guardian.md
+commit_all "second edit"
+score "$BASE" live PASS
+if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
+  bad "an older record rescued a newest record that predates the guardian"
+else
+  ok "reads the newest passing live record, not any matching one"
+fi
+
+# 11. a score whose commit is no longer in history must not satisfy the gate.
+# Rebasing and amending both rewrite shas, and a record pointing at a sha that
+# no longer resolves proves nothing about anything.
+setup
+echo "edited" >> agents/security-guardian.md
+commit_all edit
+printf '{"ts":"2026-07-31T00:00:00Z","commit":"deadbee","mode":"live","outcome":"PASS","total":12}\n' \
+  >> evals/scores.jsonl
+if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
+  bad "accepted a score whose commit is not in this repository"
+else
+  ok "rejects a score whose commit no longer resolves"
+fi
+
+# 12. no scoreboard at all must refuse rather than pass quietly. A missing file
+# is the state of a fresh clone, which is exactly the machine that has measured
+# nothing.
+setup
+echo "edited" >> agents/security-guardian.md
+commit_all edit
+rm -f evals/scores.jsonl
+if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
+  bad "passed with no scoreboard on the machine at all"
+else
+  ok "refuses when the machine holds no scoreboard"
 fi
 
 # ---------------------------------------------------------------------------
@@ -145,6 +228,7 @@ hook_setup() {
   git init -q
   cp "$REPO/evals/freshness-gate.sh" evals/
   chmod +x evals/freshness-gate.sh
+  printf 'evals/scores.jsonl\n' > .gitignore
   printf '#!/usr/bin/env bash\nexit 0\n' > tests/verify-set.sh
   chmod +x tests/verify-set.sh
   echo "guardian v1" > agents/security-guardian.md
@@ -163,7 +247,7 @@ run_hook() {
   ( cd "$TMP/h" && bash "$HOOK" )
 }
 
-# 8. hook: two refs pushed together, one dirty, one clean. The dirty ref must
+# 13. hook: two refs pushed together, one dirty, one clean. The dirty ref must
 # be the one that gets caught, and the clean ref must not itself be the
 # reason the push is refused. HEAD is deliberately left on the clean branch
 # when the hook runs: a wiring bug that always diffs against literal HEAD
@@ -198,7 +282,7 @@ else
   bad "hook: the clean ref alone was refused, so it was wrongly implicated above, $out2"
 fi
 
-# 9. hook: the pushed ref is not HEAD. HEAD stays on the original, clean
+# 14. hook: the pushed ref is not HEAD. HEAD stays on the original, clean
 # branch, but the ref actually being pushed carries a guardian edit with no
 # fresh score. The hook must judge the pushed ref's own local sha, not
 # whatever happens to be checked out.
@@ -222,7 +306,7 @@ else
   bad "hook: HEAD was clean but the dirty pushed ref was let through, judged HEAD instead"
 fi
 
-# 10. hook: a branch deletion must not be refused, even when the branch being
+# 15. hook: a branch deletion must not be refused, even when the branch being
 # deleted was itself dirty and HEAD sits elsewhere on a clean commit. Nothing
 # is being pushed, so there is nothing to judge. A wiring bug that diffs the
 # old remote sha against literal HEAD instead of skipping the deletion
@@ -243,7 +327,7 @@ else
   bad "hook: refused a branch deletion, $out"
 fi
 
-# 11. hook: a brand new branch must be judged only on the commits it actually
+# 16. hook: a brand new branch must be judged only on the commits it actually
 # adds, not on the whole history back to the repository root. An earlier,
 # already-known commit that touched a guardian must not resurface here.
 hook_setup
@@ -264,7 +348,7 @@ else
   bad "hook: a new branch was refused for history it did not add, $out"
 fi
 
-# 12. hook: empty stdin, no refs at all, must exit zero.
+# 17. hook: empty stdin, no refs at all, must exit zero.
 hook_setup
 out="$(printf '' | run_hook 2>&1)"
 if [ $? -eq 0 ]; then
