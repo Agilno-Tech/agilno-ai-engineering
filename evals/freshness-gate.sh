@@ -7,6 +7,12 @@
 # depending on the order a fresh clone happened to write files, which is a coin
 # toss rather than a gate.
 #
+# This is a forgetting-guard, not a security control. It exists so a score on
+# record cannot silently describe a guardian that no longer exists. It does
+# not stop a determined person: anyone willing to hand-write a scoreboard line
+# that satisfies the grep below could push with --no-verify instead, which is
+# one flag and leaves no trace in the scoreboard at all.
+#
 # Usage: freshness-gate.sh <base-ref> <head-ref>
 set -uo pipefail
 
@@ -18,12 +24,22 @@ MEASURED="agents/security-guardian.md agents/no-shortcuts-guardian.md agents/tes
 changed="$(git diff --name-only "$BASE" "$HEAD_REF" -- $MEASURED)"
 [ -z "$changed" ] && exit 0
 
-# Lines added to the scoreboard in this same range.
+# Lines added to the scoreboard in this same range. Both markers must sit on
+# the SAME added line, a single real recorded run, rather than being satisfied
+# by two different added lines between them, for example a live INCONCLUSIVE
+# record plus an unrelated self-test PASS record.
 added="$(git diff "$BASE" "$HEAD_REF" -- evals/scores.jsonl | grep '^+' | grep -v '^+++')"
 
-if echo "$added" | grep -q '"mode":"live"' && echo "$added" | grep -q '"outcome":"PASS"'; then
-  exit 0
-fi
+satisfied=""
+while IFS= read -r line; do
+  [ -z "$line" ] && continue
+  if echo "$line" | grep -q '"mode":"live"' && echo "$line" | grep -q '"outcome":"PASS"'; then
+    satisfied=1
+    break
+  fi
+done <<< "$added"
+
+[ -n "$satisfied" ] && exit 0
 
 echo "push refused. You changed a measured guardian:"
 printf '  %s\n' $changed

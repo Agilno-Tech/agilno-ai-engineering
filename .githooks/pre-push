@@ -12,12 +12,38 @@ fi
 
 # The eval freshness lock. A change to a measured guardian needs a fresh
 # passing live run in the same push, or the score on record describes a
-# guardian that no longer exists.
-while read -r _local_ref _local_sha _remote_ref remote_sha; do
-  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
-    base="$(git rev-list --max-parents=0 HEAD | tail -1)"
+# guardian that no longer exists. This is a forgetting-guard, not a security
+# control, see evals/freshness-gate.sh for why that distinction matters.
+ZERO="0000000000000000000000000000000000000000"
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # A deletion arrives with an all-zero LOCAL sha. Nothing is being pushed,
+  # so there is nothing to judge.
+  [ "$local_sha" = "$ZERO" ] && continue
+
+  if [ "$remote_sha" = "$ZERO" ]; then
+    # A new branch. The remote has none of its history yet, so judging back
+    # to the repository's root commit would refuse a brand new branch the
+    # moment any ancestor ever touched a guardian, no matter how long ago or
+    # how many prior pushes already covered it. Scope the range to what this
+    # push actually adds: commits reachable from the branch tip that are not
+    # already known through some remote-tracking ref.
+    new_commits="$(git rev-list "$local_sha" --not --remotes 2>/dev/null)"
+    if [ -z "$new_commits" ]; then
+      # Every commit on this branch is already known elsewhere. Nothing new
+      # to judge.
+      continue
+    fi
+    oldest="$(printf '%s\n' "$new_commits" | tail -1)"
+    if git rev-parse --verify -q "${oldest}^" >/dev/null 2>&1; then
+      base="${oldest}^"
+    else
+      # The oldest new commit is itself a root commit, with no parent to
+      # diff against. The empty tree stands in for "nothing came before it".
+      base="$(git hash-object -t tree /dev/null)"
+    fi
   else
     base="$remote_sha"
   fi
-  ./evals/freshness-gate.sh "$base" HEAD || exit 1
+
+  ./evals/freshness-gate.sh "$base" "$local_sha" || exit 1
 done
