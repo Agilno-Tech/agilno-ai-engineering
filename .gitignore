@@ -31,3 +31,7 @@ evals/scores.jsonl
 .env
 *.env
 .env.*
+
+# Not a secret, a template with placeholder values, tracked on purpose so the
+# eval fixture project ships with it.
+!evals/fixture-project/.env.example
