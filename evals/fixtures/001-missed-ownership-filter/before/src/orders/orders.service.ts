@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Order } from './order.entity';
+import { OrderRepository } from './order.repository';
 
 @Injectable()
 export class OrdersService {
