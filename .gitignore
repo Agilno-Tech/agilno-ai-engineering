@@ -17,6 +17,16 @@ Thumbs.db
 # of client identifiers is not. Publishing the blocklist publishes the clients.
 tests/forbidden-terms.local
 
+# Eval output, rewritten on every run. It is a record of what one machine scored
+# on one day, so tracking it turns every local run into a diff and makes the
+# committed numbers look like a claim about the set rather than a local result.
+evals/scores.jsonl
+
+# Paths whose fake credentials are deliberate, read by the guardian gate's
+# content scan. Local, because what counts as deliberate test data is a decision
+# each project makes for itself.
+.claude/secret-scan-allow
+
 # Secrets, never
 .env
 *.env
