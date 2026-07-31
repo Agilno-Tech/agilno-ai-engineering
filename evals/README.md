@@ -46,6 +46,22 @@ The rule this suite follows is **the system leads the docs**. A page that says
 - **Freshness lock** (`freshness-gate.sh`, wired into `.githooks/pre-push`). See
   below.
 
+## On a fresh clone, allow the fixtures past the secret scan
+
+Fixture 002 carries a deliberately invented credential, because the fixture
+exists to prove the security guardian catches one. The guardian gate's content
+scan reads added lines and blocks anything shaped like a live credential, so it
+blocks that fixture on sight. Exempt the fixture tree once:
+
+```bash
+printf 'evals/fixtures/*\n' > .claude/secret-scan-allow
+```
+
+`.claude/secret-scan-allow` takes one shell glob per line and `#` comments, and
+is read by `hooks/guardian-gate.sh`. It is git-ignored on purpose, because what
+counts as deliberate test data is a decision each project makes for itself, so
+every clone recreates it. Without it you cannot commit a change to any fixture.
+
 ## Running it
 
 ```
