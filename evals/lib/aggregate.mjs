@@ -23,6 +23,14 @@ export function aggregate(passes, runs) {
  * @returns {{outcome: "PASS"|"FAILED"|"INCONCLUSIVE", exitCode: 0|1|2, flaky: number}}
  */
 export function runOutcome(fixtureResults) {
+  // An empty run is not a clean run. Array.prototype.every and .some are
+  // vacuously true and false on an empty array, which would otherwise read
+  // zero fixtures as a PASS. The caller is expected to guard against this
+  // too, but this module does not get to depend on that.
+  if (fixtureResults.length === 0) {
+    return { outcome: "INCONCLUSIVE", exitCode: 2, flaky: 0 };
+  }
+
   const flaky = fixtureResults.filter((r) => r.result === "FLAKY").length;
 
   // An infrastructure fault outranks everything. A failed auth or a dropped

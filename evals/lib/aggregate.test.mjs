@@ -54,3 +54,9 @@ test("INCONCLUSIVE outranks FAILED so a broken environment never reads as a regr
   ]);
   assert.equal(r.outcome, "INCONCLUSIVE");
 });
+
+test("an empty fixture list is INCONCLUSIVE, not a vacuous PASS", () => {
+  const r = runOutcome([]);
+  assert.equal(r.outcome, "INCONCLUSIVE");
+  assert.equal(r.exitCode, 2);
+});

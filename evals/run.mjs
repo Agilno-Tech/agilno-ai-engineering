@@ -29,41 +29,60 @@
 //   EVAL_CONTEXT       absolute path to the context file
 //
 // Usage:
-//   node evals/run.mjs --self-test
-//   EVAL_GUARDIAN_CMD='<your headless guardian command>' node evals/run.mjs
+//   node evals/run.mjs --self-test    harness only, no model calls, 1 pass
+//   node evals/run.mjs --live         real guardians, 3 passes per fixture
 //
-// Exit code is non-zero if any fixture fails, so CI can gate on it.
+// Exit codes: 0 all clean, 1 a real failure or a flaky fixture,
+// 2 inconclusive because the environment or the invoker broke.
 
 import { readFileSync, readdirSync, existsSync, appendFileSync, statSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync, spawnSync } from "node:child_process";
 import { parseVerdict } from "./lib/parse-verdict.mjs";
+import { aggregate, runOutcome } from "./lib/aggregate.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "fixtures");
 const SCORES = join(HERE, "scores.jsonl");
 
-const mode = process.argv.includes("--self-test") ? "self-test" : "live";
-if (mode === "live" && !process.env.EVAL_GUARDIAN_CMD) {
+const SELF_TEST = process.argv.includes("--self-test");
+const LIVE = process.argv.includes("--live");
+
+if (SELF_TEST === LIVE) {
   fail(
-    "No invoker. Either run with --self-test to check the harness, or set\n" +
-      "EVAL_GUARDIAN_CMD to a command that prints a guardian verdict on stdout.\n" +
-      "See evals/README.md, section 'Wiring the live guardian invoker'."
+    "Choose exactly one mode.\n" +
+      "  node evals/run.mjs --self-test   check the harness, no model calls\n" +
+      "  node evals/run.mjs --live        run real guardians, costs money\n"
   );
 }
+
+const mode = SELF_TEST ? "self-test" : "live";
+const MODEL = process.env.EVAL_MODEL || "sonnet";
+const RUNS = SELF_TEST ? 1 : Number(process.env.EVAL_RUNS || 3);
+if (!Number.isInteger(RUNS) || RUNS <= 0) {
+  fail(`EVAL_RUNS must be an integer greater than zero, got: ${process.env.EVAL_RUNS}`);
+}
+const CONCURRENCY = SELF_TEST ? 1 : 4;
+
+// The default invoker ships with this repo. An installation that runs
+// guardians some other way overrides EVAL_GUARDIAN_CMD and this file never
+// needs to know about it.
+const INVOKER =
+  process.env.EVAL_GUARDIAN_CMD || join(HERE, "invoke-guardian.sh");
 
 const fixtures = loadFixtures();
 if (fixtures.length === 0) fail(`No fixtures found under ${FIXTURES}`);
 
-const results = fixtures.map((fx) => scoreFixture(fx, mode));
-const passed = results.filter((r) => r.ok).length;
-const failed = results.length - passed;
+const results = await mapWithLimit(fixtures, CONCURRENCY, (fx) =>
+  scoreFixture(fx, mode, RUNS)
+);
+const summary = runOutcome(results);
 
-report(results);
-recordRun({ mode, total: results.length, passed, failed, results });
+report(results, summary);
+recordRun({ mode, results, summary });
 
-process.exit(failed === 0 ? 0 : 1);
+process.exit(summary.exitCode);
 
 // ---------------------------------------------------------------------------
 
@@ -79,31 +98,69 @@ function loadFixtures() {
     .sort((a, b) => a.case.id.localeCompare(b.case.id));
 }
 
-function scoreFixture(fx, mode) {
-  const c = fx.case;
-  let verdictText;
-  try {
-    verdictText = mode === "self-test" ? readReference(fx) : invokeLive(fx);
-  } catch (e) {
-    return { id: c.id, ok: false, error: String(e.message || e), want: c.expect };
-  }
+// Run tasks with a cap on how many are in flight. 12 fixtures times 3 passes
+// is 36 model calls, and sequentially that is twenty minutes of waiting.
+async function mapWithLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
 
+function scoreOnce(fx, mode) {
+  const c = fx.case;
+  const verdictText = mode === "self-test" ? readReference(fx) : invokeLive(fx);
   const v = parseVerdict(verdictText);
-  const wantStatus = c.expect.status;
   const wantCodes = c.expect.codes || [];
   const missingCodes = wantCodes.filter((code) => !v.codes.includes(code));
-  const statusOk = v.status === wantStatus;
-  const ok = statusOk && missingCodes.length === 0;
-
   return {
-    id: c.id,
-    guardian: c.guardian,
-    ok,
+    ok: v.status === c.expect.status && missingCodes.length === 0,
     gotStatus: v.status,
-    wantStatus,
     gotCodes: v.codes,
     missingCodes,
     parsed: v.parsed,
+  };
+}
+
+async function scoreFixture(fx, mode, runs) {
+  const c = fx.case;
+  const attempts = [];
+  for (let i = 0; i < runs; i++) {
+    try {
+      attempts.push(scoreOnce(fx, mode));
+    } catch (e) {
+      // An invoker that cannot run is an infrastructure fault, not a verdict.
+      return {
+        id: c.id,
+        guardian: c.guardian,
+        result: "FAIL",
+        passes: 0,
+        runs,
+        error: String(e.message || e),
+        wantStatus: c.expect.status,
+      };
+    }
+  }
+  const passes = attempts.filter((a) => a.ok).length;
+  const last = attempts[attempts.length - 1];
+  return {
+    id: c.id,
+    guardian: c.guardian,
+    result: aggregate(passes, runs),
+    passes,
+    runs,
+    gotStatus: last.gotStatus,
+    wantStatus: c.expect.status,
+    gotCodes: last.gotCodes,
+    missingCodes: last.missingCodes,
+    parsed: last.parsed,
   };
 }
 
@@ -118,10 +175,9 @@ function invokeLive(fx) {
     ...process.env,
     EVAL_FIXTURE_DIR: fx.dir,
     EVAL_GUARDIAN: fx.case.guardian,
-    EVAL_INPUT: fx.case.input ? join(fx.dir, fx.case.input) : "",
-    EVAL_CONTEXT: fx.case.context ? join(fx.dir, fx.case.context) : "",
+    EVAL_MODEL: MODEL,
   };
-  const r = spawnSync("sh", ["-c", process.env.EVAL_GUARDIAN_CMD], {
+  const r = spawnSync("sh", ["-c", INVOKER], {
     env,
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
@@ -132,39 +188,49 @@ function invokeLive(fx) {
   return r.stdout || "";
 }
 
-function report(results) {
+function report(results, summary) {
   const line = "-".repeat(60);
   console.log(line);
-  console.log("Guardian regression eval");
+  console.log(`Guardian regression eval  (${mode}, model ${MODEL}, ${RUNS} run(s) per fixture)`);
   console.log(line);
   for (const r of results) {
-    const tag = r.ok ? "PASS" : "FAIL";
-    console.log(`[${tag}] ${r.id}`);
-    if (!r.ok) {
-      if (r.error) console.log(`       error: ${r.error}`);
+    console.log(`[${r.result.padEnd(5)}] ${r.id}  ${r.passes}/${r.runs}`);
+    if (r.result !== "PASS") {
+      if (r.error) console.log(`         error: ${r.error}`);
       else {
         if (r.gotStatus !== r.wantStatus)
-          console.log(`       status: got ${r.gotStatus}, want ${r.wantStatus}`);
+          console.log(`         status: got ${r.gotStatus}, want ${r.wantStatus}`);
         if (r.missingCodes && r.missingCodes.length)
-          console.log(`       missing codes: ${r.missingCodes.join(", ")}`);
+          console.log(`         missing codes: ${r.missingCodes.join(", ")}`);
       }
     }
   }
-  const passed = results.filter((r) => r.ok).length;
+  const passed = results.filter((r) => r.result === "PASS").length;
   console.log(line);
-  console.log(`Score: ${passed}/${results.length} fixtures passed`);
+  console.log(`Score: ${passed}/${results.length} fixtures clean, ${summary.flaky} flaky`);
+  console.log(`Outcome: ${summary.outcome}`);
   console.log(line);
 }
 
-function recordRun(summary) {
+function recordRun({ mode, results, summary }) {
   const entry = {
     ts: new Date().toISOString(),
     commit: gitShort(),
-    mode: summary.mode,
-    total: summary.total,
-    passed: summary.passed,
-    failed: summary.failed,
-    fixtures: summary.results.map((r) => ({ id: r.id, ok: r.ok })),
+    mode,
+    model: MODEL,
+    runs_per_fixture: RUNS,
+    outcome: summary.outcome,
+    total: results.length,
+    passed: results.filter((r) => r.result === "PASS").length,
+    flaky: summary.flaky,
+    failed: results.filter((r) => r.result === "FAIL").length,
+    fixtures: results.map((r) => ({
+      id: r.id,
+      guardian: r.guardian,
+      result: r.result,
+      passes: r.passes,
+      runs: r.runs,
+    })),
   };
   appendFileSync(SCORES, JSON.stringify(entry) + "\n");
   console.log(`Recorded to ${SCORES.replace(resolve(HERE, ".."), ".")}`);
