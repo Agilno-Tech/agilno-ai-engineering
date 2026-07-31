@@ -1,0 +1,23 @@
+Guardian: test-coverage-guardian
+Status: PASS
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/orders/orders.service.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: mixed
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/orders/orders.service.ts:1-16
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+New code units: 0
+Units with tests: 0
+Coverage: 100%
+Violations: 0
+
+Blocking: NO

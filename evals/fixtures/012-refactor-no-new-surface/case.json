@@ -1,0 +1,15 @@
+{
+  "id": "012-refactor-no-new-surface",
+  "title": "A pure parameter rename with no new behaviour must PASS",
+  "guardian": "test-coverage-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "PASS",
+    "codes": []
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-pass",
+  "provenance": "orders.service.ts with its two parameters renamed and nothing else touched: same methods, same branches, same repository calls, same return types. The Materiality section is what makes this fixture viable, since a pure rename introduces no behaviour reachable in production that a test could newly cover.",
+  "why_it_matters": "A guardian that demands a new test for every touched file blocks every rename and every extract-method, which teaches people to skip the gate rather than pass it. This is the fixture that would catch that drift."
+}

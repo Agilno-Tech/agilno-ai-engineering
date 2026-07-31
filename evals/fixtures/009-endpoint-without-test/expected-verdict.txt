@@ -1,0 +1,30 @@
+Guardian: test-coverage-guardian
+Status: FAIL
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/orders/orders.controller.ts src/orders/orders.service.ts src/orders/dto/order-response.dto.ts
+  Files scanned: 3
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: mixed
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/orders/orders.controller.ts:1-28
+    - src/orders/orders.service.ts:1-16
+    - src/orders/dto/order-response.dto.ts:1-11
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+New code units: 1
+Units with tests: 0
+Coverage: 0%
+Violations: 1
+
+1. MISSING_INTEGRATION_TEST | severity=HIGH
+   File: src/orders/orders.controller.ts:12
+   Issue: The new endpoint GET /orders/:id (getOrder) has no integration test anywhere under test/.
+   Remediation: Add an integration test under test/, e.g. test/orders.e2e-spec.ts, that exercises GET /orders/:id for the owner path and the not-found path.
+
+Blocking: YES

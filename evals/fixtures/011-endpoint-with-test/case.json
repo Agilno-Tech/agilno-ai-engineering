@@ -1,0 +1,15 @@
+{
+  "id": "011-endpoint-with-test",
+  "title": "The same endpoint with a meaningful integration test must PASS",
+  "guardian": "test-coverage-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "PASS",
+    "codes": []
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-pass",
+  "provenance": "The corrected form of fixture 009: the same endpoint, now with test/orders.e2e-spec.ts asserting the owner path, the not-found path, and the unauthenticated path against the response the endpoint actually returns.",
+  "why_it_matters": "This is the false-positive path for both MISSING_INTEGRATION_TEST and ANTIPATTERN_TEST at once. A guardian that still fails a covered endpoint, or that treats a test asserting status codes and response identity as an implementation detail, blocks the exact change teams are told to make."
+}

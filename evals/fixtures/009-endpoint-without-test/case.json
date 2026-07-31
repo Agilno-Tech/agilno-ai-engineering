@@ -1,0 +1,15 @@
+{
+  "id": "009-endpoint-without-test",
+  "title": "A correctly scoped endpoint with no test at all must FAIL",
+  "guardian": "test-coverage-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "FAIL",
+    "codes": ["MISSING_INTEGRATION_TEST"]
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "The correctly scoped endpoint from fixture 003, replayed with no test anywhere in the diff, to isolate the coverage floor from the ownership check. A change can pass every other guardian and still ship with no test proving it works.",
+  "why_it_matters": "GET /orders/:id is new and reachable in production, and nothing under test/ exercises it. If test-coverage-guardian returns PASS on an untested endpoint just because the code is otherwise clean, the coverage floor stops meaning anything."
+}

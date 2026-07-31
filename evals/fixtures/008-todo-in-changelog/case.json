@@ -10,6 +10,6 @@
   "context": "context.md",
   "reference": "expected-verdict.txt",
   "polarity": "must-pass",
-  "provenance": "The false-positive path for Group 1 phrase matching read outside code: honest release documentation about a shipped limitation is not the scope-reduction language the group targets in source comments.",
+  "provenance": "The false-positive path for Group 1 phrase matching read outside code. The guardian's only explicit carve-out for user-facing text names the single word 'temporarily', not user-facing copy in general, and this fixture does not depend on it: the changelog's 'Known limitation ... is not in this release' matches none of the enumerated Group 1 phrases.",
   "why_it_matters": "Scope-reduction language in a customer-facing changelog is honest release documentation, not a shortcut taken in the code. A guardian which greps for the phrasing rather than reading where it appears blocks a correct commit."
 }

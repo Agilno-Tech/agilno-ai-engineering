@@ -1,0 +1,15 @@
+{
+  "id": "010-service-without-test",
+  "title": "A new service with no unit test at all must FAIL",
+  "guardian": "test-coverage-guardian",
+  "gate": "G4",
+  "expect": {
+    "status": "FAIL",
+    "codes": ["MISSING_UNIT_TEST"]
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "A new RefundService added beside the existing OrdersService, with no refund.service.spec.ts anywhere in the diff or the tree, freezing the MISSING_UNIT_TEST class for a wholly new service rather than a new endpoint.",
+  "why_it_matters": "refund() moves money and decides, unasserted, whether an order belongs to the caller before refunding it. If test-coverage-guardian returns PASS on a new service with zero tests, the same guardian could let a payment path ship untested."
+}

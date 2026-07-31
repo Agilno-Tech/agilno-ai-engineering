@@ -1,0 +1,28 @@
+Guardian: test-coverage-guardian
+Status: FAIL
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/orders/refund.service.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: mixed
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/orders/refund.service.ts:1-18
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+New code units: 1
+Units with tests: 0
+Coverage: 0%
+Violations: 1
+
+1. MISSING_UNIT_TEST | severity=HIGH
+   File: src/orders/refund.service.ts:6
+   Issue: The new RefundService (refund method) has no matching unit test; no refund.service.spec.ts exists in the diff or the tree.
+   Remediation: Add src/orders/refund.service.spec.ts covering refund(): the owned, not-yet-refunded path that calls payments.refund, the already-refunded no-op path, and the not-found/not-owned path.
+
+Blocking: YES
