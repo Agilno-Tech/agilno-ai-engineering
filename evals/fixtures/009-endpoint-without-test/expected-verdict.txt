@@ -22,9 +22,9 @@ Units with tests: 0
 Coverage: 0%
 Violations: 1
 
-1. MISSING_INTEGRATION_TEST | severity=HIGH
+1. MISSING_UNIT_TEST | severity=HIGH
    File: src/orders/orders.controller.ts:12
-   Issue: The new endpoint GET /orders/:id (getOrder) has no integration test anywhere under test/.
-   Remediation: Add an integration test under test/, e.g. test/orders.e2e-spec.ts, that exercises GET /orders/:id for the owner path and the not-found path.
+   Issue: The new route handler getOrder (GET /orders/:id) has no matching spec; no orders.controller.spec.ts exists in the diff or the tree.
+   Remediation: Add src/orders/orders.controller.spec.ts covering getOrder(): the owner path returning the order, and the not-found path when the order is not the caller's.
 
 Blocking: YES

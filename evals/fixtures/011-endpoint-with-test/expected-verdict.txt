@@ -4,14 +4,15 @@ Headers: none
 
 Evidence:
   Commands run:
-    - git diff --cached -- src/orders/orders.controller.ts src/orders/orders.service.ts src/orders/dto/order-response.dto.ts test/orders.e2e-spec.ts
-  Files scanned: 4
+    - git diff --cached -- src/orders/orders.controller.ts src/orders/orders.controller.spec.ts src/orders/orders.service.ts src/orders/dto/order-response.dto.ts test/orders.e2e-spec.ts
+  Files scanned: 5
   Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
   Digest scope: mixed
   Inputs read:
     - CLAUDE.md
     - context.md
     - src/orders/orders.controller.ts:1-28
+    - src/orders/orders.controller.spec.ts:1-43
     - src/orders/orders.service.ts:1-16
     - src/orders/dto/order-response.dto.ts:1-11
     - test/orders.e2e-spec.ts:1-23
