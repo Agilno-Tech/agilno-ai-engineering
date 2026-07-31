@@ -16,6 +16,7 @@ cd "$(cd "$(dirname "$0")/.." && pwd)" || exit 2
 fail=0
 bad() { printf 'FAIL  %s\n' "$*"; fail=1; }
 ok()  { printf 'ok    %s\n' "$*"; }
+warn() { printf 'WARN  %s\n' "$*"; }
 
 # ------------------------------------------------------------- 0. file list
 # The content scans run over what a push would publish, which is NOT the same as
@@ -76,22 +77,59 @@ fi
 # exactly the material the gate exists to keep out of a public repo. A blocklist
 # that ships publishes the blocklist, which means it publishes the clients.
 #
-# So the list lives in an ignored local file, and a missing list is a FAILURE
-# rather than a quiet pass. A gate that does nothing when its input is absent is
-# worse than no gate, because the output still reads like approval.
+# So the list lives in an ignored local file. A gate that does nothing when its
+# input is absent is worse than no gate, because the output still reads like
+# approval, so the absent case must never be silent.
+#
+# It must also never be a dead end. Anyone who clones the public repo has no
+# local list, and failing outright there would mean a contributor cannot pass
+# the repo's own gate on a clean checkout, and cannot push at all through
+# .githooks/pre-push. So a missing local list falls back to the public example
+# and says so on every run. The scan still happens, against a weaker list, and
+# nobody can mistake which list ran.
+#
+# Explicit beats both: set FORBIDDEN_TERMS_FILE to point anywhere. CI does that.
 #
 # Format, one term per line. Blank lines and # comments ignored. A leading `w:`
 # makes the term whole-word, which is what the short acronyms need so they do not
 # match inside ordinary words.
 TERMS_FILE="${FORBIDDEN_TERMS_FILE:-tests/forbidden-terms.local}"
+TERMS_FALLBACK=0
+if [ ! -f "$TERMS_FILE" ] && [ -z "${FORBIDDEN_TERMS_FILE:-}" ] && [ -f tests/forbidden-terms.example ]; then
+  TERMS_FILE=tests/forbidden-terms.example
+  TERMS_FALLBACK=1
+fi
 if [ ! -f "$TERMS_FILE" ]; then
   bad "term list missing at $TERMS_FILE, so this gate cannot run"
   bad "        copy it from the private workspace, or set FORBIDDEN_TERMS_FILE"
   bad "        see tests/forbidden-terms.example for the format"
 else
+  if [ "$TERMS_FALLBACK" -eq 1 ]; then
+    warn "no tests/forbidden-terms.local, scanning against the public example instead."
+    warn "      The example is a format demonstration, not the real list. If you"
+    warn "      have the private list, put it at tests/forbidden-terms.local, or"
+    warn "      point FORBIDDEN_TERMS_FILE at it."
+  fi
+  # The one exclusion this script allows itself, and only by exact path. The
+  # public example is a tracked file whose entire content is specimen terms, so
+  # scanning it against itself reports the demonstration as a leak, every term,
+  # every run. It is the same rule section 1 already states: a gate that reads
+  # itself may not contain a specimen of what it looks for.
+  #
+  # This is NOT the blind spot the comment above warns about. That one exempted
+  # a whole script from scanning. This exempts two files whose reason for
+  # existing is to hold the pattern, and it names them literally so the
+  # exemption cannot widen by accident.
+  TERMS_SELF="tests/forbidden-terms.example"
+  SCAN_FILES=()
+  for f in ${FILES[@]+"${FILES[@]}"}; do
+    case "$f" in "$TERMS_SELF"|"$TERMS_FILE") continue ;; esac
+    SCAN_FILES+=("$f")
+  done
+
   scan() {  # scan <grep-flags> <term>
-    [ ${#FILES[@]} -gt 0 ] || return 0
-    grep "$1" -e "$2" "${FILES[@]}" 2>/dev/null || true
+    [ ${#SCAN_FILES[@]} -gt 0 ] || return 0
+    grep "$1" -e "$2" "${SCAN_FILES[@]}" 2>/dev/null || true
   }
   nterms=0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -161,7 +199,11 @@ else
         w:*) t="${line#w:}"; gflags="-I -i -l -w" ;;
         *)   t="$line";      gflags="-I -i -l"    ;;
       esac
-      hits="$(git grep $gflags -e "$t" $revs 2>/dev/null || true)"
+      # Same exclusion as the content scan, applied to the `<rev>:<path>` lines
+      # git grep emits. Every historical blob of the example file is the example
+      # file, and reporting 14 copies of the demonstration is noise that buries
+      # a real hit.
+      hits="$(git grep $gflags -e "$t" $revs 2>/dev/null | grep -v ":${TERMS_SELF}\$" || true)"
       if [ -n "$hits" ]; then
         n="$(printf '%s\n' "$hits" | wc -l | tr -d ' ')"
         bad "forbidden term '$t' in committed history, which a push would publish"
@@ -171,7 +213,7 @@ else
     done < "$TERMS_FILE"
   fi
 fi
-[ "$fail" -eq 0 ] && ok "no forbidden identifiers in content, paths or history"
+[ "$fail" -eq 0 ] && ok "no forbidden identifiers in content, paths or history ($nterms terms from $TERMS_FILE)"
 
 # ------------------------------------------------------- 3. house voice
 # Agilno's writing rule bans the long dash. The machine-level guard only fires on

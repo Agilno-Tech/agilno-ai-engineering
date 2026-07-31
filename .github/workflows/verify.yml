@@ -1,0 +1,56 @@
+name: verify
+
+# The repository argues that a rule nobody enforces is a wish. Until this file
+# existed, every check in it ran only where somebody remembered to run it, which
+# made the argument true of the set itself.
+#
+# FORBIDDEN_TERMS_FILE is set explicitly. The private list is gitignored and will
+# never be on a runner, and the fallback in verify-set.sh warns rather than
+# fails, so naming the example here is the honest version: CI checks the format
+# and the mechanism, and the real client list is checked before every local push.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      FORBIDDEN_TERMS_FILE: tests/forbidden-terms.example
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # verify-set.sh scans committed history, not just the current tree.
+          # A shallow clone would report clean because the blobs are absent.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: jq is required by both gate suites
+        run: jq --version
+
+      - name: the repository gate
+        run: ./tests/verify-set.sh
+
+      - name: safety gate scenarios
+        run: bash tests/test-safety-gate.sh
+
+      - name: guardian gate scenarios
+        run: bash tests/test-guardian-gate.sh
+
+      - name: build health gate scenarios
+        run: bash tests/test-build-health-gate.sh
+
+      - name: eval runner self-test
+        run: node evals/run.mjs --self-test
+
+      - name: verdict parser unit tests
+        run: node evals/lib/parse-verdict.test.mjs

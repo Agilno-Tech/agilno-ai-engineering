@@ -55,6 +55,22 @@ you are finished, not after:
 ./tests/verify-set.sh
 ```
 
+**On a fresh clone, wire the hook first.** Git does not read `.githooks`. It
+reads `.git/hooks`, and `.git/` is not tracked, so until somebody points git at
+the tracked directory the pre-push gate is a file nobody runs. One command does
+it, and it is safe to run again:
+
+```bash
+bash scripts/bootstrap.sh
+```
+
+That sets `core.hooksPath` to `.githooks`, makes sure the hooks are executable,
+and runs the gate once so you find out now rather than on your first push.
+Nothing else in the repository depends on it, which is exactly why it is easy to
+skip and worth saying out loud. `.github/workflows/verify.yml` runs the same
+checks on every push and pull request, so the wiring is a local convenience
+rather than the only line of defence.
+
 It asserts, in order: no template placeholders anywhere, no forbidden client
 identifier in content, in a path, in commit author metadata **or anywhere in
 committed history**, no long dash in the documentation a person reads, every
@@ -67,8 +83,15 @@ Two things about it are deliberate and look like bugs until you know why.
 **The forbidden-term list is not in this repository.** It lives at
 `tests/forbidden-terms.local`, which is git-ignored, because a list of client
 names with their internal identifiers is exactly the material the gate exists
-to keep out of a public repository. A missing list is a **failure**, never a
-quiet pass. See `tests/forbidden-terms.example` for the format.
+to keep out of a public repository.
+
+If that file is absent the gate falls back to `tests/forbidden-terms.example`
+and says so loudly on every run, naming which list it used and how many terms
+it read. It is never a quiet pass. The fallback exists because a contributor
+cloning this repository has no local list, and failing outright there would
+mean nobody outside Agilno can pass the repository's own gate or push at all.
+To point at a list somewhere else, set `FORBIDDEN_TERMS_FILE`. CI does that
+explicitly rather than relying on the fallback.
 
 **The script scans itself and must pass.** So it may not contain a literal
 specimen of anything it hunts for. If you add a check, describe the pattern,

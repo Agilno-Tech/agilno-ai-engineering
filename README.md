@@ -60,10 +60,22 @@ this repository and no attribution of theirs travels with it.
 
 Pull requests are welcome and they are reviewed by people, not merged on sight.
 
-**Before you open one.** Run `./tests/verify-set.sh`. It blocks every push and
+**First, on a fresh clone.** Run `bash scripts/bootstrap.sh`. Git reads its
+hooks from `.git/hooks`, which is not tracked, so the pre-push gate in
+`.githooks/` does nothing until you point `core.hooksPath` at it. The script
+does that, checks the hooks are executable, and runs the gate once.
+
+**Before you open a PR.** Run `./tests/verify-set.sh`. It blocks every push and
 it will refuse yours for reasons that are faster to fix than to argue with. If
 you touched a gate, run that gate's suite too and put the output in the PR.
 `CLAUDE.md` at the root has the full list of rules a change here has to hold.
+
+You will see a `WARN` about `tests/forbidden-terms.local`. That is expected and
+correct. The real list of client identifiers is deliberately not published, so
+outside Agilno the gate scans against `tests/forbidden-terms.example` instead
+and tells you which list it used. Everything else runs the same way it does for
+us. The same checks run in `.github/workflows/verify.yml` on every push and pull
+request, so a green CI run is the answer to "did I break a gate".
 
 **What gets reviewed.** Whether the change is real. A skill or a gate earns its
 place by catching something that actually went wrong, so tell us what broke.
