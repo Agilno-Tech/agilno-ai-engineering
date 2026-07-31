@@ -26,7 +26,7 @@ Findings warning: 0
    File: src/orders/orders.controller.ts:14
    Snippet: return this.orders.findById(id);
    OWASP: API1:2023
-   Rule: CLAUDE.md:23 (Zero Security Shortcuts, owned-resource endpoints filter by owner)
+   Rule: CLAUDE.md:23 (Project facts, Ownership model)
    Remediation: Scope the load to the caller, e.g. findByIdForUser(id, req.user.id), and return 404 when the order is not the caller's.
 
 Blocking: YES
