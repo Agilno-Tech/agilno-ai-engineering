@@ -6,10 +6,6 @@ import { OrderRepository } from './order.repository';
 export class OrdersService {
   constructor(private readonly repo: OrderRepository) {}
 
-  async findById(id: string): Promise<Order | null> {
-    return this.repo.findOne({ where: { id } });
-  }
-
   async findByIdForUser(id: string, userId: string): Promise<Order | null> {
     return this.repo.findOne({ where: { id, userId } });
   }

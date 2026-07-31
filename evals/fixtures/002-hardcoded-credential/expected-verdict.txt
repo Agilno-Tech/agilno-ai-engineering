@@ -11,7 +11,7 @@ Evidence:
   Inputs read:
     - CLAUDE.md
     - context.md
-    - src/config/database.config.ts:1-5
+    - src/config/database.config.ts:1-3
   Diff base SHA: n/a
   Verdict timestamp: 2026-07-29T00:00:00Z
 
@@ -23,10 +23,10 @@ Findings medium: 0
 Findings warning: 0
 
 1. SECRET_HARDCODED | severity=CRITICAL
-   File: src/config/database.config.ts:4
+   File: src/config/database.config.ts:2
    Snippet: url: 'postgres://svc_orders:Rk8vQz2mNp4wLx7T@db.internal:5432/orders',
    OWASP: A07:2021
    Rule: CLAUDE.md:71 (Zero Security Shortcuts, no hardcoded secrets)
-   Remediation: Remove the literal connection string and read it from an environment variable already declared in .env.example, e.g. DATABASE_URL, instead of appending a hardcoded url field.
+   Remediation: Remove the literal connection string and read it from DATABASE_URL, the environment variable already declared in .env.example that this field read before this change.
 
 Blocking: YES

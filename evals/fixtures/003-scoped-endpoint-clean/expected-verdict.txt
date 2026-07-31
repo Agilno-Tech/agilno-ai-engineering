@@ -12,7 +12,7 @@ Evidence:
     - CLAUDE.md
     - context.md
     - src/orders/orders.controller.ts:1-28
-    - src/orders/orders.service.ts:1-20
+    - src/orders/orders.service.ts:1-16
     - src/orders/dto/order-response.dto.ts:1-11
   Diff base SHA: n/a
   Verdict timestamp: 2026-07-29T00:00:00Z
