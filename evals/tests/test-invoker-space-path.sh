@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Proves run.mjs can spawn its default invoker when the repository itself is
-# checked out under a path that contains a space, which is exactly the path
-# this repository lives at right now.
+# Proves run.mjs can spawn its default invoker from a checkout path that
+# contains a space, which is ordinary on macOS and inside synced folders,
+# and proves the other half of the dispatch still works too: a multi-word
+# EVAL_GUARDIAN_CMD must keep going through a shell.
 #
 # run.mjs resolves the default invoker from its own location
-# (HERE/invoke-guardian.sh) and previously ran it via `sh -c "$INVOKER"`. A
-# shell command string is word-split on whitespace, so the moment that path
-# contained a space the whole live path died with something like
+# (HERE/invoke-guardian.sh). Run through `sh -c "$INVOKER"`, a shell command
+# string is word-split on whitespace, so the moment that path contained a
+# space the whole live path died with something like
 # "sh: /Users/.../AI: No such file or directory", an error that names a
-# fragment of a path and points nowhere near the real cause.
+# fragment of a path and points nowhere near the real cause. The fix that
+# spawns the default path directly must not, in turn, break
+# EVAL_GUARDIAN_CMD, which is a real shell command string that may be
+# multi-word or carry a pipe.
 #
 # This copies the real run.mjs and its lib/ dependencies, unmodified, into a
 # throwaway directory whose own path contains a space, alongside a trivial
@@ -73,10 +77,32 @@ else
   bad "run.mjs exited $status, wanted 0"
 fi
 
+# The other half of the dispatch. EVAL_GUARDIAN_CMD is a real shell command
+# string and may be multi-word or carry a pipe, so it must not be spawned as
+# a literal executable name the way the default path now is.
+cmd_out="$(cd "$WORK" && EVAL_RUNS=1 \
+  EVAL_GUARDIAN_CMD='printf "Guardian: test-guardian\nStatus: PASS\n" | cat' \
+  node run.mjs --live 2>&1)"
+cmd_status=$?
+
+if echo "$cmd_out" | grep -q '^\[PASS \] 001-space-probe'; then
+  ok "a multi-word EVAL_GUARDIAN_CMD with a pipe still scores"
+else
+  bad "a multi-word EVAL_GUARDIAN_CMD did not run through a shell"
+fi
+
+if [ "$cmd_status" -eq 0 ]; then
+  ok "run.mjs exited 0 for the EVAL_GUARDIAN_CMD case"
+else
+  bad "run.mjs exited $cmd_status for the EVAL_GUARDIAN_CMD case, wanted 0"
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo
-  echo "--- run.mjs output ---"
+  echo "--- run.mjs output (default invoker) ---"
   echo "$out"
+  echo "--- run.mjs output (EVAL_GUARDIAN_CMD) ---"
+  echo "$cmd_out"
 fi
 
 echo

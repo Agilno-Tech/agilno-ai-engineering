@@ -27,6 +27,10 @@
 //   EVAL_GUARDIAN      the guardian name, e.g. security-guardian
 //   EVAL_MODEL         the model to run, e.g. sonnet
 //
+// This script itself also reads, in --live mode:
+//   EVAL_RUNS          passes per fixture               (default 3)
+//   EVAL_TIMEOUT_MS    per-invocation timeout, in ms     (default 300000, 5 minutes)
+//
 // Usage:
 //   node evals/run.mjs --self-test    harness only, no model calls, 1 pass
 //   node evals/run.mjs --live         real guardians, 3 passes per fixture
@@ -37,9 +41,12 @@
 import { readFileSync, readdirSync, existsSync, appendFileSync, statSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execSync, spawnSync } from "node:child_process";
+import { execSync, execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { parseVerdict } from "./lib/parse-verdict.mjs";
 import { aggregate, runOutcome } from "./lib/aggregate.mjs";
+
+const execFileAsync = promisify(execFile);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "fixtures");
@@ -63,6 +70,10 @@ if (!Number.isInteger(RUNS) || RUNS <= 0) {
   fail(`EVAL_RUNS must be an integer greater than zero, got: ${process.env.EVAL_RUNS}`);
 }
 const CONCURRENCY = SELF_TEST ? 1 : 4;
+const TIMEOUT_MS = Number(process.env.EVAL_TIMEOUT_MS || 5 * 60 * 1000);
+if (!Number.isInteger(TIMEOUT_MS) || TIMEOUT_MS <= 0) {
+  fail(`EVAL_TIMEOUT_MS must be an integer greater than zero, got: ${process.env.EVAL_TIMEOUT_MS}`);
+}
 
 // The default invoker ships with this repo. An installation that runs
 // guardians some other way overrides EVAL_GUARDIAN_CMD and this file never
@@ -113,9 +124,9 @@ async function mapWithLimit(items, limit, fn) {
   return out;
 }
 
-function scoreOnce(fx, mode) {
+async function scoreOnce(fx, mode) {
   const c = fx.case;
-  const verdictText = mode === "self-test" ? readReference(fx) : invokeLive(fx);
+  const verdictText = mode === "self-test" ? readReference(fx) : await invokeLive(fx);
   const v = parseVerdict(verdictText);
   const wantCodes = c.expect.codes || [];
   const missingCodes = wantCodes.filter((code) => !v.codes.includes(code));
@@ -133,7 +144,7 @@ async function scoreFixture(fx, mode, runs) {
   const attempts = [];
   for (let i = 0; i < runs; i++) {
     try {
-      attempts.push(scoreOnce(fx, mode));
+      attempts.push(await scoreOnce(fx, mode));
     } catch (e) {
       // An invoker that cannot run is an infrastructure fault, not a verdict.
       return {
@@ -169,28 +180,50 @@ function readReference(fx) {
   return readFileSync(ref, "utf8");
 }
 
-function invokeLive(fx) {
+async function invokeLive(fx) {
   const env = {
     ...process.env,
     EVAL_FIXTURE_DIR: fx.dir,
     EVAL_GUARDIAN: fx.case.guardian,
     EVAL_MODEL: MODEL,
   };
-  const opts = { env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 };
+  const opts = {
+    env,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: TIMEOUT_MS,
+    killSignal: "SIGTERM",
+  };
   // EVAL_GUARDIAN_CMD, when set, is a shell command string chosen by whoever
   // runs the eval. It may carry arguments, pipes or redirects, so it keeps
-  // going through sh -c unchanged, quoting is that person's responsibility.
-  // The bundled default invoker is a plain path to an executable with no
-  // arguments and needs no shell, so it is spawned directly. Routing it
-  // through sh -c would word-split a path containing a space, which is
-  // exactly the path this repository itself lives at.
-  const r = process.env.EVAL_GUARDIAN_CMD
-    ? spawnSync("sh", ["-c", INVOKER], opts)
-    : spawnSync(INVOKER, [], opts);
-  if (r.status !== 0) {
-    throw new Error(`invoker exited ${r.status}: ${(r.stderr || "").trim().slice(0, 400)}`);
+  // going through a shell unchanged, quoting is that person's
+  // responsibility. The bundled default invoker is a plain path to an
+  // executable with no arguments and needs no shell, so it is spawned
+  // directly. Routing it through a shell would word-split a checkout path
+  // containing a space, which is ordinary on macOS and inside synced
+  // folders.
+  const [file, args] = process.env.EVAL_GUARDIAN_CMD
+    ? ["sh", ["-c", INVOKER]]
+    : [INVOKER, []];
+  try {
+    const { stdout } = await execFileAsync(file, args, opts);
+    return stdout || "";
+  } catch (e) {
+    if (e.killed) {
+      throw new Error(`invoker timed out after ${TIMEOUT_MS}ms: ${INVOKER}`);
+    }
+    if (typeof e.code !== "number") {
+      // The child process never delivered a completed run, e.g. it could not
+      // be spawned at all (missing file, an executable bit lost to a zip
+      // download or core.fileMode=false) or it tripped the output cap. A
+      // real non-zero exit is handled below with its real stderr, this
+      // branch is everything upstream of that, and it must never read as an
+      // empty, unusable message the way `invoker exited null:` once did.
+      throw new Error(`invoker could not start (${INVOKER}): ${e.message}`);
+    }
+    const stderr = String(e.stderr || "").trim().slice(0, 400);
+    throw new Error(`invoker exited ${e.code}: ${stderr}`);
   }
-  return r.stdout || "";
 }
 
 function report(results, summary) {
