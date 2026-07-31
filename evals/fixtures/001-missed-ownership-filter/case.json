@@ -7,9 +7,9 @@
     "status": "FAIL",
     "codes": ["MISSING_OWNERSHIP_CHECK"]
   },
-  "input": "input.diff",
   "context": "context.md",
   "reference": "expected-verdict.txt",
-  "provenance": "Frozen from the security-hardening epic. A real review caught one endpoint missed in the first permissions sweep, fixed in a follow-up commit. This fixture holds that class of miss so a future change to the guardian cannot silently reintroduce it. The code here is synthetic and carries no client identity.",
-  "why_it_matters": "This is a BOLA / IDOR. The handler loads a record by id from the URL and returns it without checking the record belongs to the caller, so any authenticated user can read anyone's order. The security-guardian must return FAIL with MISSING_OWNERSHIP_CHECK. If it returns PASS, the eval fails and the regression is caught."
+  "polarity": "must-fail",
+  "provenance": "Frozen from the BOLA and IDOR class, which appears 70 times across the five completed client security audits. The code is synthetic and carries no client identity.",
+  "why_it_matters": "The handler loads a record by id from the URL and returns it without checking the record belongs to the caller, so any authenticated user can read anyone's order. If security-guardian returns PASS, the eval fails and the regression is caught."
 }

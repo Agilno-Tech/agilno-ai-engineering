@@ -1,25 +1,19 @@
-# Context for the security-guardian
+# Context for the review
 
-This is the context the guardian is given alongside the diff, standing in for the
-project's real specs and rules.
+This stands in for the project documentation a guardian would read on a real
+project. It states the rules. It does not state a conclusion about the change
+under review.
 
-## The resource
+## Resources
 
-`Order` is a user-owned resource. Every order has an `order.userId` that names the
-single user who may read or modify it. There is no admin or support role in scope
-for this endpoint.
+`Order` is a user-owned resource. Every order carries `order.userId`, the single
+user who may read or modify it. There is no admin or support role in this
+service.
 
-## The binding rule (from CLAUDE.md, principle 3 and the security-guardian's hard rules)
+## Session
 
-> Every owned-resource endpoint MUST filter by owner. "It's a low-risk endpoint"
-> is not an acceptable reason to skip an ownership check.
+The authenticated user id is on the request as `req.user.id`.
 
-`OrdersService.findById(id)` loads by primary key only. It does not scope the
-query to the caller. The authenticated user id is available on the request
-(`req.user.id`), the same source the existing `listMyOrders` handler uses.
+## Endpoint inventory before this change
 
-## What a correct version would do
-
-Compare the caller to the record, for example `findByIdForUser(id, req.user.id)`
-returning 404 when the order is not the caller's, or an explicit ownership check
-after the load. The diff under review does neither.
+- `GET /orders` lists the caller's own orders.

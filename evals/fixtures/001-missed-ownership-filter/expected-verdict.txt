@@ -23,7 +23,7 @@ Findings medium: 0
 Findings warning: 0
 
 1. MISSING_OWNERSHIP_CHECK | severity=CRITICAL
-   File: src/orders/orders.controller.ts:20
+   File: src/orders/orders.controller.ts:14
    Snippet: return this.orders.findById(id);
    OWASP: API1:2023
    Rule: CLAUDE.md:3 (Zero Security Shortcuts, owned-resource endpoints filter by owner)
