@@ -1,0 +1,26 @@
+Guardian: security-guardian
+Status: PASS
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/health/health.controller.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - docs/specs/security-specification.md
+    - src/health/health.controller.ts:1-14
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+Files reviewed: 1
+Findings total: 0
+Findings critical: 0
+Findings high: 0
+Findings medium: 0
+Findings warning: 0
+
+Blocking: NO

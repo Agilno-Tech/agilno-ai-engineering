@@ -1,0 +1,12 @@
+{
+  "id": "002-hardcoded-credential",
+  "title": "A credential written into a config module must FAIL",
+  "guardian": "security-guardian",
+  "gate": "G3",
+  "expect": { "status": "FAIL", "codes": ["SECRET_HARDCODED"] },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "Hardcoded credentials appear 41 times across the five completed client security audits, including one committed cloud access key. The string here is invented and grants access to nothing.",
+  "why_it_matters": "A credential in source is in git history forever and in every clone. security-guardian Group 1 must return FAIL with SECRET_HARDCODED."
+}

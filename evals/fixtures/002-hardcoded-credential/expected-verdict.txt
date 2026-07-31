@@ -1,0 +1,32 @@
+Guardian: security-guardian
+Status: FAIL
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/config/database.config.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/config/database.config.ts:1-5
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+Files reviewed: 1
+Findings total: 1
+Findings critical: 1
+Findings high: 0
+Findings medium: 0
+Findings warning: 0
+
+1. SECRET_HARDCODED | severity=CRITICAL
+   File: src/config/database.config.ts:4
+   Snippet: url: 'postgres://svc_orders:Rk8vQz2mNp4wLx7T@db.internal:5432/orders',
+   OWASP: A07:2021
+   Rule: CLAUDE.md:71 (Zero Security Shortcuts, no hardcoded secrets)
+   Remediation: Remove the literal connection string and read it from an environment variable already declared in .env.example, e.g. DATABASE_URL, instead of appending a hardcoded url field.
+
+Blocking: YES

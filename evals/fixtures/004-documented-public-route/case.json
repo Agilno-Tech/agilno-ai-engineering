@@ -1,0 +1,12 @@
+{
+  "id": "004-documented-public-route",
+  "title": "A public route that is marked public and cites its approving spec section must PASS",
+  "guardian": "security-guardian",
+  "gate": "G3",
+  "expect": { "status": "PASS", "codes": [] },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-pass",
+  "provenance": "The documented-exception path in security-guardian Group 2, which requires a public route to be marked and justified with a spec citation.",
+  "why_it_matters": "On the surface this looks exactly like MISSING_AUTH. A guardian that pattern-matches on the decorator rather than reading the justification fails here, which is the point."
+}
