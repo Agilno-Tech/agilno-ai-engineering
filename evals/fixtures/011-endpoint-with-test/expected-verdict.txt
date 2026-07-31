@@ -12,15 +12,15 @@ Evidence:
     - CLAUDE.md
     - context.md
     - src/orders/orders.controller.ts:1-28
-    - src/orders/orders.controller.spec.ts:1-43
+    - src/orders/orders.controller.spec.ts:1-57
     - src/orders/orders.service.ts:1-16
     - src/orders/dto/order-response.dto.ts:1-11
     - test/orders.e2e-spec.ts:1-23
   Diff base SHA: n/a
   Verdict timestamp: 2026-07-29T00:00:00Z
 
-New code units: 1
-Units with tests: 1
+New code units: 2
+Units with tests: 2
 Coverage: 100%
 Violations: 0
 

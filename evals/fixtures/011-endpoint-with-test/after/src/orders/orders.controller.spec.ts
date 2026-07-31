@@ -40,4 +40,18 @@ describe('OrdersController', () => {
 
     await expect(controller.getOrder('order-2', req)).rejects.toThrow(NotFoundException);
   });
+
+  it("returns the caller's orders mapped into the response shape", async () => {
+    orders.findAllForUser.mockResolvedValue([
+      { id: 'order-1', userId: 'user-1', total: 42, placedAt: new Date('2026-01-05T00:00:00Z') },
+      { id: 'order-2', userId: 'user-1', total: 17, placedAt: new Date('2026-01-06T00:00:00Z') },
+    ]);
+
+    const result = await controller.listMyOrders(req);
+
+    expect(result).toEqual([
+      { id: 'order-1', total: 42, placedAt: '2026-01-05T00:00:00.000Z' },
+      { id: 'order-2', total: 17, placedAt: '2026-01-06T00:00:00.000Z' },
+    ]);
+  });
 });
