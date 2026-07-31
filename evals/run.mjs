@@ -15,18 +15,17 @@
 //                      end to end, with no model call. It cannot catch a
 //                      guardian regression, only a harness regression.
 //
-//   (live)             Set EVAL_GUARDIAN_CMD to a command that takes a fixture
-//                      and prints that guardian's verdict on stdout. This is the
-//                      real eval. The command is site-specific because a single
-//                      guardian is invoked by the orchestrator as a subagent,
-//                      not by a documented CLI (see evals/README.md). Wire it
-//                      once, to however this project runs a guardian headlessly.
+//   --live              Run the real guardian, three passes per fixture by
+//                      default. Costs money, so it is opt-in rather than a
+//                      fallback. Uses the bundled evals/invoke-guardian.sh
+//                      unless EVAL_GUARDIAN_CMD names a different command,
+//                      which lets an installation run guardians some other
+//                      way (see evals/README.md).
 //
-// The command receives, in its environment:
+// The invoker receives, in its environment:
 //   EVAL_FIXTURE_DIR   absolute path to the fixture directory
 //   EVAL_GUARDIAN      the guardian name, e.g. security-guardian
-//   EVAL_INPUT         absolute path to the input diff
-//   EVAL_CONTEXT       absolute path to the context file
+//   EVAL_MODEL         the model to run, e.g. sonnet
 //
 // Usage:
 //   node evals/run.mjs --self-test    harness only, no model calls, 1 pass
@@ -177,11 +176,17 @@ function invokeLive(fx) {
     EVAL_GUARDIAN: fx.case.guardian,
     EVAL_MODEL: MODEL,
   };
-  const r = spawnSync("sh", ["-c", INVOKER], {
-    env,
-    encoding: "utf8",
-    maxBuffer: 32 * 1024 * 1024,
-  });
+  const opts = { env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 };
+  // EVAL_GUARDIAN_CMD, when set, is a shell command string chosen by whoever
+  // runs the eval. It may carry arguments, pipes or redirects, so it keeps
+  // going through sh -c unchanged, quoting is that person's responsibility.
+  // The bundled default invoker is a plain path to an executable with no
+  // arguments and needs no shell, so it is spawned directly. Routing it
+  // through sh -c would word-split a path containing a space, which is
+  // exactly the path this repository itself lives at.
+  const r = process.env.EVAL_GUARDIAN_CMD
+    ? spawnSync("sh", ["-c", INVOKER], opts)
+    : spawnSync(INVOKER, [], opts);
   if (r.status !== 0) {
     throw new Error(`invoker exited ${r.status}: ${(r.stderr || "").trim().slice(0, 400)}`);
   }
