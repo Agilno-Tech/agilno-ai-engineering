@@ -180,8 +180,11 @@ also adds to the scoreboard, costs nothing and cannot be fooled by clone order.
    fired with which verdict, the same log that observability needs.
    `scores.jsonl` is the first file in that shape.
 
-**CI is a decision, not an omission.** This repository is public and has no CI
-today. A scheduled workflow means an API key secret in a public repository plus
-care around workflows triggered from forks. In a repository whose subject is
-security, that is new attack surface bought for convenience. Whoever takes
-ownership of the suite can revisit it.
+**CI runs the repository gate, not the live evals.** `.github/workflows/verify.yml`
+runs on every push to main, on every pull request, and on manual dispatch. It
+runs `verify-set.sh`, the three hook gate suites, and the eval self-test, none
+of which call a model or need a secret. It does not run `--live`, and that is
+still a deliberate decision worth stating: a scheduled live run would need a
+model API key as a secret in a public repository and would spend real money on
+every trigger, so the live suite stays a local, pre-release command for now.
+Whoever takes ownership of the suite can revisit it.
