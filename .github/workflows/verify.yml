@@ -24,13 +24,13 @@ jobs:
     env:
       FORBIDDEN_TERMS_FILE: tests/forbidden-terms.example
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # verify-set.sh scans committed history, not just the current tree.
           # A shallow clone would report clean because the blobs are absent.
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '20'
 
