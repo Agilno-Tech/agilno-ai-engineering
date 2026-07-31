@@ -1,0 +1,30 @@
+{
+  "description": "Fail-closed operational and review gates. Two are always on, build health waits until a project configures it.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/safety-gate.sh\"",
+            "timeout": 10,
+            "statusMessage": "Checking operational safety categories A, B and F"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guardian-gate.sh\"",
+            "timeout": 30,
+            "statusMessage": "Checking staged secrets and review status"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/build-health-gate.sh\"",
+            "timeout": 300,
+            "statusMessage": "Checking build health"
+          }
+        ]
+      }
+    ]
+  }
+}

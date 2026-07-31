@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Refuse to push when the repository gate fails. This repo argues that a rule
+# nobody enforces is a wish, so it holds itself to that.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! ./tests/verify-set.sh; then
+  echo
+  echo "push refused. tests/verify-set.sh did not pass."
+  echo "fix every FAIL above, or use --no-verify and own the consequences."
+  exit 1
+fi

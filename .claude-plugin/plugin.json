@@ -1,0 +1,20 @@
+{
+  "name": "agilno",
+  "version": "0.1.0",
+  "description": "Governed AI engineering for web product delivery. Fail-closed review gates, operational safety gates, an audit system with twelve dimensions, and the stage-by-stage delivery skills behind them.",
+  "author": {
+    "name": "Agilno"
+  },
+  "homepage": "https://github.com/agilno-tech/agilno-ai-engineering",
+  "repository": "https://github.com/agilno-tech/agilno-ai-engineering",
+  "license": "Apache-2.0",
+  "keywords": [
+    "code-review",
+    "security",
+    "audit",
+    "guardrails",
+    "hooks",
+    "delivery",
+    "governance"
+  ]
+}

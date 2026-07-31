@@ -1,0 +1,18 @@
+# Terms that must never appear in this repository, in file content or in a path.
+# One per line. Blank lines and # comments are ignored.
+# A leading "w:" makes the term whole-word, which short acronyms need so they do
+# not match inside ordinary words.
+#
+# Copy this file to tests/forbidden-terms.local and put your real terms there.
+# The local copy is git-ignored on purpose. A list of client names and internal
+# system identifiers is exactly what this gate exists to keep out of a public
+# repository, so shipping the list would defeat the gate that reads it.
+#
+# One lesson worth keeping. Do not add a term that collides with ordinary usage.
+# A gate that cries wolf gets switched off, and it takes the useful entries with
+# it. Prefer discriminating terms, and use w: for anything under five characters.
+
+w:ACME
+AcmeCorp
+internal-codename
+legacy-company-name

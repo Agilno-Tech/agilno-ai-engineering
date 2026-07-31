@@ -1,0 +1,32 @@
+Guardian: security-guardian
+Status: FAIL
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached -- src/orders/orders.controller.ts
+  Files scanned: 1
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Inputs read:
+    - CLAUDE.md
+    - context.md
+    - src/orders/orders.controller.ts:17-24
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-07-29T00:00:00Z
+
+Files reviewed: 1
+Findings total: 1
+Findings critical: 1
+Findings high: 0
+Findings medium: 0
+Findings warning: 0
+
+1. MISSING_OWNERSHIP_CHECK | severity=CRITICAL
+   File: src/orders/orders.controller.ts:20
+   Snippet: return this.orders.findById(id);
+   OWASP: API1:2023
+   Rule: CLAUDE.md:3 (Zero Security Shortcuts, owned-resource endpoints filter by owner)
+   Remediation: Scope the load to the caller, e.g. findByIdForUser(id, req.user.id), and return 404 when the order is not the caller's.
+
+Blocking: YES

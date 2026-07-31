@@ -1,0 +1,23 @@
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local project state a consumer creates, never ours to ship
+.claude/guardian-pass/
+.claude/hooks/*.conf
+
+# Scratch from the superpowers tooling, which writes under the repo root it is
+# invoked from. Without this line the build's own review artifacts sit untracked
+# inside a repository that is about to be published.
+.superpowers/
+
+# The real forbidden-term list. The gate mechanism is public on purpose, the list
+# of client identifiers is not. Publishing the blocklist publishes the clients.
+tests/forbidden-terms.local
+
+# Secrets, never
+.env
+*.env
+.env.*

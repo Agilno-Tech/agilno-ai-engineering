@@ -1,0 +1,88 @@
+# Agilno AI Engineering
+
+Governed AI engineering for web product delivery. Fail-closed review gates,
+operational safety gates, an audit system with twelve dimensions, and the
+stage-by-stage delivery skills behind them.
+
+This is the set Agilno builds web products with. It is published so the claims
+are checkable.
+
+## Install
+
+```
+/plugin marketplace add agilno-tech/agilno-ai-engineering
+/plugin install agilno@agilno-ai-engineering
+```
+
+## What is in here
+
+| Directory | What it holds |
+|---|---|
+| `agents/` | 8 fail-closed review gates. Every one is read-only and returns a verdict |
+| `hooks/` | 3 operational gates. Two are always on, build health waits for configuration |
+| `skills/` | 34 skills. 12 audit dimension reviewers, the audit orchestrator, the delivery workflow, craft and stacks |
+| `evals/` | The regression-eval scaffold. One fixture, a verdict parser, and a self-test that exercises them today, aimed at scoring guardians against real misses over time |
+| `project-kit/` | Copyable project scaffolding, the contract and the conventions |
+| `docs/` | What is a hard guarantee and what is a request, how the gates order themselves, and the hardened tier |
+
+## What is deliberately not here
+
+- **A guardian regression check that actually runs.** `evals/` has one fixture
+  and a self-test that exercises the verdict parser against it. Nothing there
+  invokes a real guardian yet, see `evals/README.md` for what wiring that
+  needs. The scoring machinery is real, the coverage is not, and the table
+  above describes today's state, not the aim.
+- **A GitLab instance this has run against.** The GitLab paths in the pull
+  request skills are written from GitLab's documented API and have not been
+  run against a live GitLab instance here. Bitbucket is what this set runs on
+  daily, and GitHub is exercised on this repository's own remote.
+- **A design standard.** The `design` and `apply-design` skills cover the
+  workflow. Nothing here defines what good looks like.
+- **React Native end-to-end testing.** `e2e-testing` is Playwright, which does
+  not drive native mobile at all. We have not run Maestro, Detox or Appium on a
+  real project, and this set does not ship skills for work we have not done.
+- **Operations and maintenance.** This set is about delivering a system, not
+  running one.
+
+## Dependencies
+
+Both are optional and both degrade with a warning rather than silently. Neither
+is vendored here, they are installed separately, so nothing of theirs ships in
+this repository and no attribution of theirs travels with it.
+
+- [superpowers](https://github.com/obra/superpowers) (MIT) for brainstorming, plans and TDD.
+- [Codex](https://github.com/openai/codex-plugin-cc) (Apache-2.0) for review passes two and
+  three. Pass three is adversarial and runs on a different vendor's model,
+  because a reviewer from the same lab that wrote the code has a correlated
+  blind spot.
+
+## Contributing
+
+Pull requests are welcome and they are reviewed by people, not merged on sight.
+
+**Before you open one.** Run `./tests/verify-set.sh`. It blocks every push and
+it will refuse yours for reasons that are faster to fix than to argue with. If
+you touched a gate, run that gate's suite too and put the output in the PR.
+`CLAUDE.md` at the root has the full list of rules a change here has to hold.
+
+**What gets reviewed.** Whether the change is real. A skill or a gate earns its
+place by catching something that actually went wrong, so tell us what broke.
+"This could theoretically happen" is the weakest possible case for adding
+another thing an agent has to read.
+
+**What will be refused.**
+
+- A skill for work we have not done. This set does not claim capability it
+  cannot demonstrate, which is why React Native end-to-end testing is named as
+  a gap above rather than filled with something unverified.
+- Vendored third-party code. Dependencies get declared and linked.
+- A gate that no-ops by default. A check that silently does nothing is worse
+  than no check, because the output still reads like approval.
+- Project-specific or personal configuration.
+- A change to a gate with no test run to show for it.
+
+## Licence
+
+Apache-2.0. See `LICENSE` and `NOTICE`. A contribution submitted for inclusion
+is under the same licence unless you state otherwise, which is Apache-2.0
+section 5 and is why there is no separate contributor agreement to sign.
