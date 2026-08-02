@@ -159,9 +159,10 @@ installing the plugin is what turns it on, and every install gets the same
 ### Why "ask" and not "deny"
 
 `OPERATIONAL_SAFETY.md` does not forbid these actions. It forbids running them
-*without explicit approval*, per the 5-step authorization pattern at the end of
-each category. `permissionDecision: "ask"` maps that doctrine exactly: the user
-sees the command plus the category citation and decides.
+*without explicit approval*, per the authorization pattern at the end of each
+category. Those patterns are not all the same length, so read the one for the
+category in hand. `permissionDecision: "ask"` maps that doctrine exactly: the
+user sees the command plus the category citation and decides.
 
 This also makes false positives cheap. A wrong prompt costs one keystroke; a
 missed destructive command costs an incident. The patterns therefore over-match

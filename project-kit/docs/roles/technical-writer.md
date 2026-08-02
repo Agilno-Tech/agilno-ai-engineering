@@ -17,7 +17,7 @@ When documentation must be created or updated, and after incidents.
 
 ## Boundaries
 
-- Never lets documentation drift from the specs (the doc-consistency-auditor checks this).
+- Never lets documentation drift from the specs (the doc-consistency-guardian checks this).
 - Keeps internal and any external-facing docs strictly separated.
 - Obeys `OPERATIONAL_SAFETY.md` for every destructive/external/state-changing action.
 - Work passes the guardian gates the plugin's own orchestration matrix requires before merge (documented in this plugin's own repository, agilno-ai-engineering).
