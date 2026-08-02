@@ -38,6 +38,15 @@ rather than findings:
   in the gate's own header and in `docs/enforcement-layer.md`.
 - **A harness SIGTERM makes `build-health-gate.sh` fail open.** The trap is
   EXIT-only, so a timeout discards the exit 2. Documented in the gate's header.
+- **`build-health-gate.sh` runs its config as shell, and that config is a repo
+  file.** `.claude/hooks/build-health.conf` holds one shell command per line and
+  the gate evaluates each one. It is trusted input, on purpose, because its whole
+  job is to run the project's own build commands and no useful subset of shell
+  survives being locked down. The consequence is worth stating plainly: clone a
+  repository that carries a config, make one commit with this plugin installed,
+  and whatever that file contains executes. Read a config before you inherit it,
+  the same way you would read a `Makefile` or a `package.json` script. This is
+  stated in the gate's own header and in `docs/enforcement-layer.md`.
 - **Half of the operational-safety categories are out of a Bash hook's reach.**
   Six of the thirty A/B/F items are patterns inside a file, which a `PreToolUse`
   hook on `Bash` cannot see. Guardians cover them instead. The full split is in

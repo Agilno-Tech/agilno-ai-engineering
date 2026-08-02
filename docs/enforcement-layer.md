@@ -119,6 +119,16 @@ Run whole-project commands, never a `--filter` subset: filtering is the exact
 failure this gate exists to catch. Tests are deliberately not here, because a
 full suite is too slow per-commit and belongs to the review ceremony and CI.
 
+**That config is trusted input, and it travels in the repository.** Each line is
+run as a shell command, which is the point, because build commands are shell and
+no useful subset of shell survives being locked down. The consequence is worth
+stating rather than leaving implied. Clone a repository that already carries a
+`build-health.conf`, make one commit with this plugin installed, and whatever
+that file contains executes. Read a config before you inherit it, the same way
+you would read a `Makefile` or a `package.json` script. It is listed in
+`SECURITY.md` under known limits, so it is a documented boundary rather than an
+unreported one.
+
 ### Why build health exists at all
 
 The guardian gate verifies review happened and the safety gate verifies

@@ -24,6 +24,15 @@
 #   pnpm typecheck
 #   pnpm lint
 #
+# THE CONFIG IS TRUSTED INPUT, AND IT IS A REPOSITORY FILE. Each line is run as
+# a shell command, which is the point, because the project's build commands are
+# shell and no useful subset of shell survives being locked down. Say the
+# consequence out loud rather than leaving it implied: clone a repository that
+# already carries this file, make one commit with this plugin installed, and
+# whatever the file contains executes. Read a config before you inherit it, the
+# same way you would read a Makefile or a package.json script. Recorded in
+# SECURITY.md under known limits and in docs/enforcement-layer.md.
+#
 # SCOPE: run whole-project commands, never a --filter subset. Filtering is the
 # exact failure this gate exists to catch. Tests are deliberately NOT here —
 # a full suite is too slow for a per-commit hook and belongs to the review
