@@ -437,10 +437,21 @@ fi
 # write them.
 CI_WORKFLOW=".github/workflows/verify.yml"
 if [ -f "$CI_WORKFLOW" ]; then
+  # Comments are stripped before the search, and the reason is the whole point
+  # of this check. Searching the raw file asks whether the name is MENTIONED.
+  # A step deleted but left behind in a comment satisfies that and runs nothing,
+  # which is the same "a check that cannot fail looks like a pass" shape this
+  # section exists to catch. Verified by planting exactly that.
+  #
+  # Residual limit, stated rather than left to be discovered: a filename inside
+  # a step's `name:` would still count. Parsing the YAML to isolate `run:`
+  # blocks is the complete answer and is more machinery than a shell gate should
+  # carry. Comments are where this actually goes wrong.
+  ci_body="$(sed 's/[[:space:]]#.*$//; s/^[[:space:]]*#.*$//' "$CI_WORKFLOW")"
   unrun=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    grep -qF "$f" "$CI_WORKFLOW" || unrun="${unrun} $f"
+    printf '%s\n' "$ci_body" | grep -qF "$f" || unrun="${unrun} $f"
   done < <(find tests evals \( -name 'test-*.sh' -o -name '*.test.mjs' \) 2>/dev/null \
              | sed 's|^\./||' | sort)
   if [ -n "$unrun" ]; then
