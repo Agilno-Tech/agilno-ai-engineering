@@ -196,6 +196,34 @@ else
   ok "refuses when the machine holds no scoreboard"
 fi
 
+# 13. a base ref this repository does not have must refuse, not pass. git diff
+# exits non-zero with empty stdout there, which reads exactly like "no measured
+# guardian changed". Reachable in ordinary use: git hands the hook the sha the
+# REMOTE currently holds, and on a shared branch somebody else may have pushed
+# commits this clone has never fetched.
+setup
+echo "edited" >> agents/security-guardian.md
+commit_all edit
+score HEAD live PASS
+if bash evals/freshness-gate.sh deadbeefdeadbeefdeadbeefdeadbeefdeadbeef HEAD >/dev/null 2>&1; then
+  bad "passed on a base ref that does not resolve, so the comparison never ran"
+else
+  ok "refuses a base ref this repository does not have"
+fi
+
+# 14. the same for the head ref, on the second comparison. Here the first
+# comparison succeeds, so this exercises the drift check rather than the
+# change check.
+setup
+echo "edited" >> agents/security-guardian.md
+commit_all edit
+score HEAD live PASS
+if bash evals/freshness-gate.sh "$BASE" cafebabecafebabecafebabecafebabecafebabe >/dev/null 2>&1; then
+  bad "passed on a head ref that does not resolve"
+else
+  ok "refuses a head ref this repository does not have"
+fi
+
 # ---------------------------------------------------------------------------
 # Hook-level scenarios.
 #
@@ -247,7 +275,7 @@ run_hook() {
   ( cd "$TMP/h" && bash "$HOOK" )
 }
 
-# 13. hook: two refs pushed together, one dirty, one clean. The dirty ref must
+# 19. hook: two refs pushed together, one dirty, one clean. The dirty ref must
 # be the one that gets caught, and the clean ref must not itself be the
 # reason the push is refused. HEAD is deliberately left on the clean branch
 # when the hook runs: a wiring bug that always diffs against literal HEAD
@@ -282,7 +310,7 @@ else
   bad "hook: the clean ref alone was refused, so it was wrongly implicated above, $out2"
 fi
 
-# 14. hook: the pushed ref is not HEAD. HEAD stays on the original, clean
+# 18. hook: the pushed ref is not HEAD. HEAD stays on the original, clean
 # branch, but the ref actually being pushed carries a guardian edit with no
 # fresh score. The hook must judge the pushed ref's own local sha, not
 # whatever happens to be checked out.

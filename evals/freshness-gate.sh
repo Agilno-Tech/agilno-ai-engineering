@@ -35,7 +35,17 @@ HEAD_REF="${2:?head ref required}"
 
 MEASURED="agents/security-guardian.md agents/no-shortcuts-guardian.md agents/test-coverage-guardian.md"
 
-changed="$(git diff --name-only "$BASE" "$HEAD_REF" -- $MEASURED)"
+# git diff is checked for failure, not just for output. A ref this repository
+# does not have makes it exit non-zero with empty stdout, which reads exactly
+# like "no measured guardian changed" and would wave the push through. That is
+# reachable in ordinary use: git hands the hook the sha the REMOTE currently
+# holds, and on a shared branch somebody else may have pushed commits this
+# clone has never fetched.
+if ! changed="$(git diff --name-only "$BASE" "$HEAD_REF" -- $MEASURED)"; then
+  echo "push refused. git could not compare $BASE with $HEAD_REF." >&2
+  echo "Fetch first, or check the refs. A comparison that did not run is not a pass." >&2
+  exit 1
+fi
 [ -z "$changed" ] && exit 0
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -75,7 +85,9 @@ if ! git rev-parse --verify --quiet "${scored_commit}^{commit}" >/dev/null 2>&1;
   refuse "The newest passing live run was recorded at commit $scored_commit, which is not in this repository's history. A rebase or an amend rewrites shas, so a score taken before one no longer points at anything."
 fi
 
-drift="$(git diff --name-only "$scored_commit" "$HEAD_REF" -- $MEASURED)"
+if ! drift="$(git diff --name-only "$scored_commit" "$HEAD_REF" -- $MEASURED)"; then
+  refuse "git could not compare the scored commit $scored_commit with $HEAD_REF."
+fi
 [ -z "$drift" ] && exit 0
 
 echo "push refused. Measured guardians have changed since the last passing live run."

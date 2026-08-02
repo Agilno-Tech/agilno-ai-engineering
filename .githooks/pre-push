@@ -10,9 +10,11 @@ if ! ./tests/verify-set.sh; then
   exit 1
 fi
 
-# The eval freshness lock. A change to a measured guardian needs a fresh
-# passing live run in the same push, or the score on record describes a
-# guardian that no longer exists. This is a forgetting-guard, not a security
+# The eval freshness lock. A change to a measured guardian needs a passing live
+# run on this machine that covers the guardian as it now stands, or the score on
+# record describes a guardian that no longer exists. The gate reads the local
+# scoreboard rather than this push, because that file is git-ignored and can
+# never appear in a push diff. This is a forgetting-guard, not a security
 # control, see evals/freshness-gate.sh for why that distinction matters.
 ZERO="0000000000000000000000000000000000000000"
 while read -r local_ref local_sha remote_ref remote_sha; do

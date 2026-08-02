@@ -166,14 +166,21 @@ the order a fresh clone happened to write files, which is a coin toss rather
 than a gate.
 
 **Every unclear state refuses.** No scoreboard, no passing live record, a record
-with no `commit` field, or a `commit` that no longer resolves in this repository
-all refuse. That last one bites after a rebase or an amend, because rewriting
-history rewrites shas, and a record pointing at a sha that no longer exists
-proves nothing. Re-run the suite, or if the rewrite provably left every tree
-untouched, correct the `commit` field in your local scoreboard to the new sha.
+with no `commit` field, a `commit` that no longer resolves in this repository, or
+a comparison git could not run at all. The unresolvable commit bites after a
+rebase or an amend, because rewriting history rewrites shas, and a record
+pointing at a sha that no longer exists proves nothing. Re-run the suite, or if
+the rewrite provably left every tree untouched, correct the `commit` field in
+your local scoreboard to the new sha.
 
-Its test lives at `tests/test-eval-freshness.sh` and covers eighteen scenarios,
-twelve driving the gate script directly and six driving `.githooks/pre-push`
+That last case, a comparison that could not run, is worth naming on its own
+because it is the one that reads like a pass. `git diff` against a ref this
+clone does not have exits non-zero with empty output, which looks exactly like
+"no measured guardian changed". Git hands the hook the sha the remote currently
+holds, so on a shared branch somebody else's push is enough to produce one.
+
+Its test lives at `tests/test-eval-freshness.sh` and covers twenty scenarios,
+fourteen driving the gate script directly and six driving `.githooks/pre-push`
 through real stdin.
 
 ## Adding a fixture
