@@ -177,6 +177,35 @@ has_token_substr() {
   return 1
 }
 
+# no_package_named NEUTRAL... is true when the caller named no package. Every
+# token has to be the tool, the verb, a flag, or the operand of a flag that
+# takes one. Anything left over is the package, and updating ONE named package
+# is the documented RIGHT step, so only the bulk form asks.
+#
+# This is F5's original npm test, lifted out unchanged so every ecosystem asks
+# the same question rather than growing its own answer to it.
+#
+# `-r requirements.txt` is the one shape where a bare token is not a package.
+# pip spells its bulk upgrade exactly that way, so reading the file name as a
+# package would make the bulk form look targeted and let it straight through.
+no_package_named() {
+  local w neutral=" $* " skip=0
+  set -f
+  for w in ${command_match}; do
+    if [ "${skip}" -eq 1 ]; then skip=0; continue; fi
+    case "${w}" in
+      -r|--requirement) skip=1; continue ;;
+      -*) continue ;;
+    esac
+    case "${neutral}" in
+      *" ${w} "*) : ;;
+      *) set +f; return 1 ;;
+    esac
+  done
+  set +f
+  return 0
+}
+
 # is_simple_command — no shell chaining/piping tokens. The node_modules
 # carve-out applies ONLY to simple commands: in a compound command a second
 # destructive segment could ride the first segment's exemption.
@@ -444,23 +473,50 @@ if { has_word "npm" || has_word "pnpm" || has_word "yarn"; }; then
     ask "F5" "audit fix rewrites dependency versions in bulk and can pull a breaking major; update one at a time and run the tests between."
   fi
   if has_word "update" || has_word "upgrade"; then
-    # Bulk means no package name: every remaining token is a flag or the tool.
-    bulk=1
-    set -f
-    for w in ${command_match}; do
-      case "${w}" in
-        npm|pnpm|yarn|update|upgrade|-*) : ;;
-        *) bulk=0 ;;
-      esac
-    done
-    set +f
-    [ "${bulk}" -eq 1 ] && ask "F5" "updating every dependency at once hides which upgrade broke what; update one by one, test, and commit per dependency."
+    no_package_named npm pnpm yarn update upgrade \
+      && ask "F5" "updating every dependency at once hides which upgrade broke what; update one by one, test, and commit per dependency."
   fi
+fi
+
+# F5 in the other ecosystems this set ships skills for. The same question, asked
+# with each tool's own spelling of it. Without these, F5 is structurally inert on
+# a Python, Rust, Go or PHP project, which is most of what the kit claims to
+# support.
+if { has_word "pip" || has_word "pip3"; } && has_word "install" \
+   && { has_word "--upgrade" || has_word "-U"; } \
+   && no_package_named pip pip3 install; then
+  ask "F5" "upgrading every pinned dependency at once hides which upgrade broke what; upgrade one by one, test, and commit per dependency."
+fi
+
+if has_word "poetry" && has_word "update" && no_package_named poetry update; then
+  ask "F5" "poetry update with no package resolves the whole lock file at once; update one by one, test, and commit per dependency."
+fi
+
+if has_word "cargo" && has_word "update" && no_package_named cargo update; then
+  ask "F5" "cargo update with no package rewrites every version in Cargo.lock; use -p to update one crate, test, and commit per crate."
+fi
+
+if has_word "composer" && has_word "update" && no_package_named composer update; then
+  ask "F5" "composer update with no package updates every requirement at once; name the package, test, and commit per dependency."
+fi
+
+# `go get -u ./...` names a package path, so the leftover-token test would read
+# `./...` as a targeted argument. It is the opposite, it is the marker of the
+# bulk form, so it counts as neutral here. `all` is the same shape.
+if has_word "go" && has_word "get" && has_word "-u" \
+   && no_package_named go get ./... all; then
+  ask "F5" "go get -u across the whole module tree upgrades every dependency at once; upgrade one module path at a time, test, and commit per module."
 fi
 
 # F6 removing a dependency. The documented RIGHT step greps for usage first, and
 # the gate cannot see whether that happened, so it asks.
-if { has_word "npm" || has_word "pnpm" || has_word "yarn"; } \
+#
+# `go mod tidy` is deliberately NOT here. It removes only what the compiler has
+# already proved unused, so the usage question F6 exists to ask is one the tool
+# has answered for itself.
+if { has_word "npm" || has_word "pnpm" || has_word "yarn" \
+     || has_word "pip" || has_word "pip3" || has_word "pipenv" \
+     || has_word "poetry" || has_word "cargo" || has_word "composer"; } \
    && { has_word "uninstall" || has_word "remove" || has_word "rm"; }; then
   ask "F6" "removing a dependency without grepping its usage first leaves imports that fail only at runtime."
 fi

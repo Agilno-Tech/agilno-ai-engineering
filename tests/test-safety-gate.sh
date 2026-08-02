@@ -230,9 +230,41 @@ scenario "F5: npm update <one package> passes";                expect_allow 'npm
 scenario "F5: npm audit fix asks";                             expect_ask 'npm audit fix' "F5"
 scenario "F5: npm audit (report only) passes";                 expect_allow 'npm audit'
 
+# The same rule in the other ecosystems this set ships skills for. Each carries
+# a catch and a non-catch, because the non-catch is what decides whether the
+# rule is usable. A gate that prompts on `poetry add requests` gets switched off
+# within a week and then it protects nothing.
+scenario "F5: bare pip install --upgrade asks";                expect_ask 'pip install --upgrade' "F5"
+scenario "F5: pip install --upgrade -r file asks";             expect_ask 'pip install --upgrade -r requirements.txt' "F5"
+scenario "F5: pip install -r file passes";                     expect_allow 'pip install -r requirements.txt'
+scenario "F5: pip install --upgrade <one package> passes";     expect_allow 'pip install --upgrade django'
+scenario "F5: bare poetry update asks";                        expect_ask 'poetry update' "F5"
+scenario "F5: poetry update <one package> passes";             expect_allow 'poetry update requests'
+scenario "F5: poetry add passes";                              expect_allow 'poetry add requests'
+scenario "F5: bare cargo update asks";                         expect_ask 'cargo update' "F5"
+scenario "F5: cargo update -p <one crate> passes";             expect_allow 'cargo update -p serde'
+scenario "F5: bare composer update asks";                      expect_ask 'composer update' "F5"
+scenario "F5: composer update <one package> passes";           expect_allow 'composer update monolog/monolog'
+scenario "F5: composer install passes";                        expect_allow 'composer install'
+scenario "F5: go get -u ./... asks";                           expect_ask 'go get -u ./...' "F5"
+scenario "F5: go get -u <one module> passes";                  expect_allow 'go get -u github.com/pkg/errors'
+scenario "F5: go get <one module> passes";                     expect_allow 'go get github.com/pkg/errors'
+
 scenario "F6: npm uninstall asks";                             expect_ask 'npm uninstall lodash' "F6"
 scenario "F6: yarn remove asks";                               expect_ask 'yarn remove lodash' "F6"
 scenario "F6: npm install passes";                             expect_allow 'npm install lodash'
+scenario "F6: pip uninstall asks";                             expect_ask 'pip uninstall django' "F6"
+scenario "F6: pip3 uninstall asks";                            expect_ask 'pip3 uninstall django' "F6"
+scenario "F6: pip install passes";                             expect_allow 'pip install django'
+scenario "F6: pipenv uninstall asks";                          expect_ask 'pipenv uninstall requests' "F6"
+scenario "F6: poetry remove asks";                             expect_ask 'poetry remove requests' "F6"
+scenario "F6: cargo remove asks";                              expect_ask 'cargo remove serde' "F6"
+scenario "F6: cargo add passes";                               expect_allow 'cargo add serde'
+scenario "F6: composer remove asks";                           expect_ask 'composer remove monolog/monolog' "F6"
+scenario "F6: composer require passes";                        expect_allow 'composer require monolog/monolog'
+# go mod tidy removes only what the compiler already proved unused, so the
+# question F6 asks is one the tool has answered for itself.
+scenario "F6: go mod tidy passes";                             expect_allow 'go mod tidy'
 
 printf '\n== Category B, forcing a merge ==\n'
 
