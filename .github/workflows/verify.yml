@@ -49,8 +49,26 @@ jobs:
       - name: build health gate scenarios
         run: bash tests/test-build-health-gate.sh
 
+      - name: eval freshness gate scenarios
+        run: bash tests/test-eval-freshness.sh
+
       - name: eval runner self-test
         run: node evals/run.mjs --self-test
 
       - name: verdict parser unit tests
         run: node evals/lib/parse-verdict.test.mjs
+
+      - name: eval harness unit tests
+        run: node evals/lib/aggregate.test.mjs
+
+      # None of these spends a model call. The invoker tests drive it through
+      # EVAL_DRY_RUN and EVAL_GUARDIAN_CMD stubs, so `claude` is never needed on
+      # the runner. The live suite stays out of CI on purpose, because 36 model
+      # calls per push is a cost nobody wants; the freshness lock is what keeps
+      # a local live run honest instead.
+      - name: eval harness integration tests
+        run: |
+          bash evals/tests/test-concurrency.sh
+          bash evals/tests/test-fixture-project.sh
+          bash evals/tests/test-invoke-guardian.sh
+          bash evals/tests/test-invoker-space-path.sh

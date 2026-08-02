@@ -354,6 +354,11 @@ for d in skills/*/; do
     bad "skills/$n/SKILL.md refuses to run unless the remote is one specific host"
   fi
 done
+# The exact count is a deliberate tripwire, not laziness. README.md, CLAUDE.md
+# and the layout table all state this number, so adding a skill has to be a
+# conscious act that updates them together. A minimum would let the set and its
+# own description drift apart quietly, which is the failure this gate exists to
+# prevent everywhere else.
 [ "$sk" -eq 34 ] && ok "34 skills" || bad "expected 34 skills, found $sk"
 
 # -------------------------------------------------------------- 5. guardians
@@ -390,6 +395,7 @@ for f in agents/*.md; do
         || bad "agents/${n}.md has no # Materiality section and is not a hard-block guardian" ;;
   esac
 done
+# Exact for the same reason as the skill count above.
 [ "$g" -eq 8 ] && ok "8 guardians, each with the verdict contract and a class" \
   || bad "expected 8 guardians, found $g"
 
@@ -417,6 +423,33 @@ for f in hooks/*-gate.sh; do
 done
 if [ -f hooks/hooks.json ] && grep -q 'CLAUDE_PROJECT_DIR' hooks/hooks.json; then
   bad "hooks.json uses CLAUDE_PROJECT_DIR, must be CLAUDE_PLUGIN_ROOT"
+fi
+
+# ---------------------------------------- 6b. every test is wired into CI
+# A test nothing runs reports nothing while looking like coverage, which is
+# worse than no test, because the row in the table reads as a promise. Six of
+# these sat unrun and passing until somebody counted them by hand. Counting
+# them by hand is exactly the kind of rule this repository argues is a wish, so
+# the gate counts them instead and the next unrun test fails here.
+#
+# Naming the file in any step is enough. Asserting one step per test would
+# forbid grouping several into one `run:` block, which is the readable way to
+# write them.
+CI_WORKFLOW=".github/workflows/verify.yml"
+if [ -f "$CI_WORKFLOW" ]; then
+  unrun=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    grep -qF "$f" "$CI_WORKFLOW" || unrun="${unrun} $f"
+  done < <(find tests evals \( -name 'test-*.sh' -o -name '*.test.mjs' \) 2>/dev/null \
+             | sed 's|^\./||' | sort)
+  if [ -n "$unrun" ]; then
+    bad "named in no CI step, so nothing runs them:${unrun}"
+  else
+    ok "every test is named in $CI_WORKFLOW"
+  fi
+else
+  bad "$CI_WORKFLOW is missing, so nothing runs these suites anywhere but locally"
 fi
 
 # ------------------------------------------------------------------- 7. json
