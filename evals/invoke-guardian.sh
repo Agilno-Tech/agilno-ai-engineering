@@ -83,9 +83,26 @@ ${CTX_BLOCK}
 Return only your verdict block, in your documented format, and nothing else."
 
 cd "$WORK"
+
+# --setting-sources deliberately omits `user`. The operator's personal settings
+# must not take part in a measurement, for the same reason the repository is a
+# throwaway one: whatever this laptop happens to have configured is not part of
+# what is being measured, and a result that depends on it is not reproducible on
+# anybody else's machine.
+#
+# It is also a real failure mode, not a hypothetical. A first full live run
+# returned INCONCLUSIVE on eleven of twelve fixtures because a personal
+# SessionEnd hook failed under concurrency. Every guardian had already answered.
+# The verdicts were thrown away by a teardown step that has nothing to do with
+# guardians, after the model calls were paid for.
+#
+# The guardian's own behaviour still arrives in full, from --plugin-dir and
+# --agent, and the project rules still arrive from the CLAUDE.md written into
+# the throwaway repository. Neither is a setting.
 printf '%s' "$PROMPT" | claude -p \
   --plugin-dir "$REPO" \
   --agent "$EVAL_GUARDIAN" \
   --model "$MODEL" \
   --permission-mode dontAsk \
+  --setting-sources project,local \
   --add-dir "$WORK"
