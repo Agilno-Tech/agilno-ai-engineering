@@ -22,7 +22,7 @@ is a request. That is the gap this layer closes.
 |---|---|---|
 | `safety-gate.sh` | Categories A, B, F command shapes | no (active immediately) |
 | `guardian-gate.sh` (staged secrets) | a commit staging `.env*`, `*.pem`, `*.key`, `secrets/**` | no (active immediately) |
-| `guardian-gate.sh` (staged secret content) | added lines containing a private key block, an AWS or GitHub token, a connection string carrying its own credential, or a secret-named field assigned a long literal | no (active immediately) |
+| `guardian-gate.sh` (staged secret content) | added lines containing a private key block, an AWS, GitHub, Slack, Stripe or OpenAI style key, a connection string carrying its own credential, or a secret-named field assigned a long literal | no (active immediately) |
 | `guardian-gate.sh` (`commit -a` guard) | `git commit -a` while unstaged tracked changes exist | no (active immediately) |
 | `guardian-gate.sh` (guardian pass) | commit / PR without a fresh guardian verdict | **yes** (opt-in) |
 | `build-health-gate.sh` | commit / PR when the project does not build | **yes** (needs a config) |
@@ -47,10 +47,16 @@ leaked credential must not be blocked by the credential it is removing.
 
 **It is heuristics, not proof.** It matches shapes that are a secret and
 nothing else: a `BEGIN ... PRIVATE KEY` block, an AWS key id, a GitHub or Slack
-token, a URL carrying its own password, and a field named like a secret
-assigned a long opaque literal. A connection string whose password is the word
-`password` reads as a documentation placeholder and passes, which is the right
-call far more often than not, and is still a gap you should know about.
+token, the Stripe and OpenAI prefix family, a URL carrying its own password, and
+a field named like a secret assigned a long opaque literal. A connection string
+whose password is the word `password` reads as a documentation placeholder and
+passes, which is the right call far more often than not, and is still a gap you
+should know about.
+
+The prefix family is matched only at a token boundary, because its bare form is
+two letters and a separator and turns up inside ordinary identifiers. Without
+that boundary an ordinary `task_` variable with a long name would trip the gate,
+and a check that fires on normal code is a check somebody switches off.
 
 A project whose test data contains realistic fake credentials lists those paths
 in `.claude/secret-scan-allow`, one glob per line, `#` for comments:

@@ -200,11 +200,19 @@ if [ "${is_commit}" -eq 1 ]; then
 
     hit=""
     # Shapes that are a secret and nothing else.
+    #
+    # The Stripe and OpenAI family needs a leading boundary, `(^|[^A-Za-z0-9_])`,
+    # because the bare form is only two letters plus a separator and turns up
+    # inside ordinary identifiers. Without it, `task_someverylongidentifier`
+    # matches on the `sk_` sitting inside `task_`, and a check that fires on
+    # normal code is a check somebody switches off.
     if printf '%s\n' "${added}" | grep -q -E -i \
         -e '\-\-\-\-\-BEGIN [A-Z ]*PRIVATE KEY\-\-\-\-\-' \
         -e 'AKIA[0-9A-Z]{16}' \
         -e 'gh[pousr]_[A-Za-z0-9]{36}' \
         -e 'xox[baprs]-[A-Za-z0-9-]{10,}' \
+        -e '(^|[^A-Za-z0-9_])(sk|pk)[_-](live|test|proj)[_-][A-Za-z0-9]{16,}' \
+        -e '(^|[^A-Za-z0-9_])sk[_-][A-Za-z0-9]{20,}' \
         -e '(secret|token|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9+/_=.-]{20,}["'"'"']' \
         2>/dev/null; then
       hit=1

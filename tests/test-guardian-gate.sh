@@ -280,6 +280,11 @@ AWS_PREFIX="AKIA"; AWS_BODY="IOSFODNN7EXAMPLE"
 GH_PREFIX="ghp"; GH_BODY="016C7Ab4Ef8gH9iJ0kL1mN2oP3qR4sT5uV6w"
 DSN_PW="Rk8vQz2mNp4wLx7T"
 LONG_LITERAL="Zx7Qv2Ln9Kt4Rb8Ms3Wp6Hd1Jc5Yf0"
+# The Stripe and OpenAI family, kept in pieces for the same reason as the rest of
+# this block. Assembled whole, these carry a real provider's key shape and a
+# push-side scanner rejects the file before our own gate ever sees it.
+SK="sk"; PK="pk"; LIVE="live"; PROJ="proj"
+KEY_BODY="51H8xQzAbCdEfGhIjKlMnOpQr"
 
 scenario "a staged private key block blocks"
 fresh_repo; echo init > "${REPO}/a.txt"; git -C "${REPO}" add a.txt
@@ -313,6 +318,36 @@ printf 'const cfg = { apiKey: "%s" };\n' "${LONG_LITERAL}" > "${REPO}/src.ts"
 git -C "${REPO}" add src.ts
 expect_block 'git commit -m "add key"' "SENSITIVE_CONTENT"
 
+scenario "a staged Stripe live key blocks"
+printf 'export const STRIPE = "%s_%s_%s";\n' "${SK}" "${LIVE}" "${KEY_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add stripe"' "SENSITIVE_CONTENT"
+
+scenario "a staged Stripe publishable live key blocks"
+printf 'export const PUB = "%s_%s_%s";\n' "${PK}" "${LIVE}" "${KEY_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add pub"' "SENSITIVE_CONTENT"
+
+scenario "a staged project-scoped key blocks"
+printf 'export const OPENAI = "%s-%s-%s";\n' "${SK}" "${PROJ}" "${KEY_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add openai"' "SENSITIVE_CONTENT"
+
+scenario "the bare two-letter form with a long body blocks"
+printf 'export const K = "%s_%s";\n' "${SK}" "${KEY_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_block 'git commit -m "add bare"' "SENSITIVE_CONTENT"
+
+# The other side of that boundary. The bare form is two letters and a separator,
+# which is short enough to sit inside ordinary identifiers. This is the reason
+# the pattern carries a leading boundary, and the reason that boundary is worth
+# a scenario of its own rather than being trusted to stay correct.
+scenario "an identifier that merely contains the two-letter form passes"
+printf 'const task_%s = 1;\nexport function readTask_%s() { return task_%s; }\n' \
+  "${KEY_BODY}" "${KEY_BODY}" "${KEY_BODY}" > "${REPO}/src.ts"
+git -C "${REPO}" add src.ts
+expect_allow 'git commit -m "add task helper"'
+
 scenario "ordinary source passes"
 printf 'export function add(a: number, b: number) { return a + b; }\n' > "${REPO}/src.ts"
 git -C "${REPO}" add src.ts
@@ -345,10 +380,27 @@ printf 'const id = "%s%s";\n' "${AWS_PREFIX}" "${AWS_BODY}" > "${REPO}/evals/fix
 git -C "${REPO}" add evals/fixtures/case.ts
 expect_allow 'git commit -m "fixture"'
 
+# The allowlist has to cover every pattern, not the ones that happened to exist
+# when it was written. A documentation sample carrying the Stripe shape is the
+# ordinary reason a project adds a path to it.
+scenario "the allowlist exempts a documented key shape too"
+printf 'Example configuration:\n\n```\nSTRIPE_SECRET_KEY=%s_%s_%s\n```\n' \
+  "${SK}" "${LIVE}" "${KEY_BODY}" > "${REPO}/evals/fixtures/README.md"
+git -C "${REPO}" add evals/fixtures/README.md
+expect_allow 'git commit -m "fixture docs"'
+
 scenario "the allowlist exempts only what it names"
 printf 'const id = "%s%s";\n' "${AWS_PREFIX}" "${AWS_BODY}" > "${REPO}/src.ts"
 git -C "${REPO}" add src.ts
 expect_block 'git commit -m "elsewhere"' "SENSITIVE_CONTENT"
+
+# The same key shape, same repository, outside the allowlisted path. Without
+# this the scenario above proves only that the file was skipped, not that it
+# was skipped because the allowlist named it.
+scenario "the same key shape outside the allowlisted path blocks"
+printf 'const s = "%s_%s_%s";\n' "${SK}" "${LIVE}" "${KEY_BODY}" > "${REPO}/pay.ts"
+git -C "${REPO}" add pay.ts
+expect_block 'git commit -m "pay"' "SENSITIVE_CONTENT"
 
 printf '\n== Packaging ==\n'
 
