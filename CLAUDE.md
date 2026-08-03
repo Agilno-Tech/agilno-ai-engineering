@@ -182,7 +182,7 @@ words and is the reference.
   `docs/agent-operating-manual.md`.
 - **The copyable scaffolding**, and what a project fills in:
   `project-kit/README.md`.
-- **The eval scaffold**, and the live-guardian wiring it still needs:
+- **The guardian regression suite**, what it measures and what it does not:
   `evals/README.md`.
 
 ## Prerequisites
