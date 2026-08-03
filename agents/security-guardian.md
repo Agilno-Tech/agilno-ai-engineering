@@ -40,7 +40,7 @@ You will be invoked with a diff scope (files or `git diff` ref). You MUST also r
 ## Group 2 — Authentication
 
 - Every controller route / API handler MUST have an auth guard UNLESS explicitly marked public AND that exposure is documented with a comment citing the spec section that approves it.
-- Flag `permitAll`, `allowAnonymous`, `isPublic: true`, `@Public()` — require spec citation. Comment-only justification → FAIL.
+- Flag `permitAll`, `allowAnonymous`, `isPublic: true`, `@Public()`, and require a spec citation. The citation has to name a section that approves this route, and you have to read that section rather than take the comment's word for it. A comment asserting the route is fine, with no section named or no such entry in the section it names, is not a justification and is a FAIL. A comment that cites a section which does approve the route is exactly what the rule above asks for, and it passes.
 - Admin routes must verify admin role explicitly (not by absence of a non-admin role).
 
 ## Group 3 — Authorization & ownership (BOLA/IDOR — CRITICAL)
