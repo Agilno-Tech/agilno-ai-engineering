@@ -11,9 +11,11 @@ A branch is about to be pushed or a pull request is about to be opened, and it
 needs a read-only quality gate run against it first.
 
 > Distinct from the guardians it may invoke along the way, this skill invokes
-> gates, it is not one itself. It runs the project's lint, type, secret, and
-> dependency checks and escalates inline to `security-review` whenever the
-> diff touches an auth, payment, or user-data path, then reports a verdict.
+> gates, it is not one itself. It runs the project's lint, type, format, test
+> and build commands, scans for secrets, and escalates inline to
+> `security-review` whenever the diff touches an auth, payment, or user-data
+> path, then reports a verdict. Dependency and licence review is a separate
+> skill, `dependencies-review`, not a step here.
 > A Critical finding here is a strong recommendation to fix before pushing,
 > not a fixed rule enforced automatically the way a guardian blocks.
 
