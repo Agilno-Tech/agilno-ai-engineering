@@ -99,10 +99,31 @@ cd "$WORK"
 # The guardian's own behaviour still arrives in full, from --plugin-dir and
 # --agent, and the project rules still arrive from the CLAUDE.md written into
 # the throwaway repository. Neither is a setting.
+# The tool grant is explicit, and that is the whole point of it.
+#
+# `--permission-mode dontAsk` does not grant anything, it only stops the prompt,
+# so a tool that needs permission fails instead of waiting. With no
+# .claude/settings.json in this repository, `--setting-sources project,local`
+# supplied no allowlist either, and the guardian got whatever the ambient
+# environment happened to permit. Three live calls on 2026-08-03 produced three
+# different sets of capabilities: hashing denied on one, Bash denied outright on
+# another, everything available on a third. A guardian that cannot run
+# `git diff` fails closed and returns VERDICT_INCOMPLETE, which scores exactly
+# like a guardian that read the code and disagreed. That is a measurement of
+# this laptop, not of the guardian.
+#
+# So the list below is derived from what the guardian contracts actually run,
+# `git diff` and `find`, plus the sha256 the Evidence block's digest requires.
+# It is deliberately narrow. A guardian never writes, so Edit and Write are
+# absent, and their absence is part of the read-only contract rather than an
+# oversight.
+GUARDIAN_TOOLS="Read,Grep,Glob,Bash(git:*),Bash(find:*),Bash(shasum:*),Bash(sha256sum:*),Bash(openssl:*),Bash(ls:*),Bash(wc:*)"
+
 printf '%s' "$PROMPT" | claude -p \
   --plugin-dir "$REPO" \
   --agent "$EVAL_GUARDIAN" \
   --model "$MODEL" \
   --permission-mode dontAsk \
+  --allowedTools "$GUARDIAN_TOOLS" \
   --setting-sources project,local \
   --add-dir "$WORK"
