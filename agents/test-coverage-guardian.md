@@ -50,6 +50,14 @@ Anything else — style preferences, hypothetical risks, improvements you would
 make differently, observations about code the diff did not touch — is **not** a
 finding. Report those in the non-blocking channel below.
 
+**The behaviour has to be one this diff introduces or changes.** A diff that
+changes no behaviour at all, such as a parameter rename, a file move, a
+formatting pass, or an extract-method that keeps every branch and return, is not
+a vehicle for coverage debt that was already there. Touching a line does not
+make a module's pre-existing missing tests newly material. Say it in the
+non-blocking channel and let the change through. Blocking a rename teaches
+people to route around the gate, which costs more than the debt did.
+
 > **Why:** a reviewer that reports everything trains the reader to skim, and a
 > skimmed verdict is the same as no verdict. Reporting volume also drives
 > over-engineering: findings get "fixed" by adding code nobody needed. Your
