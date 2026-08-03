@@ -15,7 +15,7 @@
 //                      end to end, with no model call. It cannot catch a
 //                      guardian regression, only a harness regression.
 //
-//   --live              Run the real guardian, three passes per fixture by
+//   --live              Run the real guardian, five passes per fixture by
 //                      default. Costs money, so it is opt-in rather than a
 //                      fallback. Uses the bundled evals/invoke-guardian.sh
 //                      unless EVAL_GUARDIAN_CMD names a different command,
@@ -28,14 +28,21 @@
 //   EVAL_MODEL         the model to run, e.g. sonnet
 //
 // This script itself also reads, in --live mode:
-//   EVAL_RUNS          passes per fixture               (default 3)
+//   EVAL_RUNS          passes per fixture               (default 5)
+//   EVAL_MIN_RATE      pooled floor, as a fraction        (default 0.85)
 //   EVAL_TIMEOUT_MS    per-invocation timeout, in ms     (default 300000, 5 minutes)
 //
 // Usage:
 //   node evals/run.mjs --self-test    harness only, no model calls, 1 pass
-//   node evals/run.mjs --live         real guardians, 3 passes per fixture
+//   node evals/run.mjs --live         real guardians, 5 passes per fixture
 //
-// Exit codes: 0 all clean, 1 a real failure or a flaky fixture,
+// WHAT MAKES A RUN PASS. Not a clean sweep. A run passes when no fixture is
+// wrong at least as often as it is right, and the pooled rate over every
+// invocation holds above the floor. lib/aggregate.mjs carries the measurements
+// that criterion came from and why the clean sweep it replaced could not be
+// met by a healthy suite.
+//
+// Exit codes: 0 the run met the criterion, 1 it did not,
 // 2 inconclusive because the environment or the invoker broke.
 
 import { readFileSync, readdirSync, existsSync, appendFileSync, statSync } from "node:fs";
@@ -44,7 +51,7 @@ import { fileURLToPath } from "node:url";
 import { execSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { parseVerdict } from "./lib/parse-verdict.mjs";
-import { aggregate, runOutcome } from "./lib/aggregate.mjs";
+import { aggregate, runOutcome, DEFAULT_MIN_RATE } from "./lib/aggregate.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -65,9 +72,16 @@ if (SELF_TEST === LIVE) {
 
 const mode = SELF_TEST ? "self-test" : "live";
 const MODEL = process.env.EVAL_MODEL || "sonnet";
-const RUNS = SELF_TEST ? 1 : Number(process.env.EVAL_RUNS || 3);
+const RUNS = SELF_TEST ? 1 : Number(process.env.EVAL_RUNS || 5);
 if (!Number.isInteger(RUNS) || RUNS <= 0) {
   fail(`EVAL_RUNS must be an integer greater than zero, got: ${process.env.EVAL_RUNS}`);
+}
+
+// The pooled floor the run has to clear. See lib/aggregate.mjs for why the
+// criterion is a floor and a per-fixture majority rather than a clean sweep.
+const MIN_RATE = Number(process.env.EVAL_MIN_RATE ?? DEFAULT_MIN_RATE);
+if (!(MIN_RATE > 0 && MIN_RATE <= 1)) {
+  fail(`EVAL_MIN_RATE must be a fraction above 0 and at most 1, got: ${process.env.EVAL_MIN_RATE}`);
 }
 const CONCURRENCY = SELF_TEST ? 1 : 4;
 const TIMEOUT_MS = Number(process.env.EVAL_TIMEOUT_MS || 5 * 60 * 1000);
@@ -87,7 +101,7 @@ if (fixtures.length === 0) fail(`No fixtures found under ${FIXTURES}`);
 const results = await mapWithLimit(fixtures, CONCURRENCY, (fx) =>
   scoreFixture(fx, mode, RUNS)
 );
-const summary = runOutcome(results);
+const summary = runOutcome(results, { minRate: MIN_RATE });
 
 report(results, summary);
 recordRun({ mode, results, summary });
@@ -244,9 +258,18 @@ function report(results, summary) {
     }
   }
   const passed = results.filter((r) => r.result === "PASS").length;
+  const totalRuns = results.reduce((n, r) => n + (r.runs || 0), 0);
+  const totalPasses = results.reduce((n, r) => n + (r.passes || 0), 0);
   console.log(line);
-  console.log(`Score: ${passed}/${results.length} fixtures clean, ${summary.flaky} flaky`);
-  console.log(`Outcome: ${summary.outcome}`);
+  console.log(
+    `Score: ${passed}/${results.length} fixtures unanimous, ` +
+      `${summary.flaky} unstable, ${summary.failed} wrong more often than right`
+  );
+  console.log(
+    `Rate:  ${totalPasses}/${totalRuns} invocations correct ` +
+      `(${(summary.rate * 100).toFixed(1)}%, floor ${(summary.minRate * 100).toFixed(0)}%)`
+  );
+  console.log(`Outcome: ${summary.outcome}, ${summary.reason}`);
   console.log(line);
 }
 
@@ -258,6 +281,9 @@ function recordRun({ mode, results, summary }) {
     model: MODEL,
     runs_per_fixture: RUNS,
     outcome: summary.outcome,
+    reason: summary.reason,
+    rate: Number(summary.rate.toFixed(4)),
+    min_rate: summary.minRate,
     total: results.length,
     passed: results.filter((r) => r.result === "PASS").length,
     flaky: summary.flaky,

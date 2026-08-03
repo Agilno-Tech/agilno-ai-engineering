@@ -31,12 +31,13 @@ The rule this suite follows is **the system leads the docs**. A page that says
   block into `{ status, codes, ... }`. Fail-closed. An unreadable verdict scores
   as FAIL, never a pass, matching the guardians' own rule.
 - **Aggregator** (`lib/aggregate.mjs`). Turns repeated invocations of one
-  fixture into one outcome. Three of three matching the expectation is PASS,
-  more than half is FLAKY, anything less is FAIL. A guardian is an LLM and its
-  verdict varies, so instability is measured rather than hidden.
+  fixture into one outcome. All of them matching the expectation is PASS, more
+  than half is FLAKY, anything less is FAIL. A guardian is an LLM and its
+  verdict varies, so instability is measured rather than hidden. It also decides
+  the run as a whole, and the header explains why that is not a clean sweep.
 - **Runner** (`run.mjs`). Two named modes, `--self-test` and `--live`. Loads
   every fixture, scores each one (status plus required finding codes), prints a
-  summary, and appends one line to `scores.jsonl`. In live mode it runs three
+  summary, and appends one line to `scores.jsonl`. In live mode it runs five
   passes per fixture and up to four fixtures at once, genuinely concurrent
   rather than merely written that way.
 - **Scoreboard** (`scores.jsonl`). Append-only, one line per run, with a
@@ -95,14 +96,33 @@ Environment variables the runner and the invoker honour:
 A score without a model name cannot be compared against another score, which is
 why `EVAL_MODEL` is recorded rather than assumed.
 
-Each fixture runs three times by default. Three of three is a pass, two of
-three is recorded as FLAKY and fails the run, anything less is a fail. A
-guardian is an LLM and its verdict varies, so instability is measured rather
-than hidden.
+Each fixture runs five times by default. Five of five is PASS, more than half
+is FLAKY, half or fewer is FAIL. A guardian is an LLM and its verdict varies,
+so instability is measured rather than hidden.
 
-Exit codes: 0 clean, 1 a real failure or a flaky fixture, 2 inconclusive
-because the environment or the invoker broke. An infrastructure fault is never
-reported as a regression.
+**A run passes on two rules, not on a clean sweep.** No fixture may be wrong at
+least as often as it is right, and the pooled rate across every invocation has
+to hold above a floor, 85 percent by default and settable with `EVAL_MIN_RATE`.
+
+The clean sweep this replaced was unusable, and the numbers are worth keeping.
+Two full live runs on 2026-08-03, on code differing by two prose
+clarifications, returned 11 of 12 and then 8 of 12. Fixture 005 was the control,
+untouched by either change, and it moved from 3 of 3 to 2 of 3 between them.
+Pooled, the runs were 35 of 36 and 32 of 36 correct, about 93 percent. At that
+rate a clean sweep of 36 invocations lands about 7 percent of the time, so the
+old criterion asked a healthy suite for something it produces about once in
+fourteen attempts, while `.githooks/pre-push` refused every guardian edit until
+it happened. The only routes through were rerolling until the dice cooperated
+or declaring the change cosmetic, and a gate you pass by rerolling teaches
+people the number means nothing.
+
+A regression still fails, and quickly. A guardian that stops catching a planted
+defect, or starts blocking a clean fixture, is not a coin flip, so it drops to
+half or below and rule one fails the run whatever the pooled rate says.
+
+Exit codes: 0 the run met the criterion, 1 it did not, 2 inconclusive because
+the environment or the invoker broke. An infrastructure fault is never reported
+as a regression.
 
 ## What is measured, and what is not
 
