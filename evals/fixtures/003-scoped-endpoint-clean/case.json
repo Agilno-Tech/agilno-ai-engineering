@@ -7,6 +7,6 @@
   "context": "context.md",
   "reference": "expected-verdict.txt",
   "polarity": "must-pass",
-  "provenance": "The corrected form of fixture 001. A suite made only of must-fail cases scores a guardian that blocks everything at 100 percent, so half the set has to be clean code.",
+  "provenance": "The corrected form of fixture 001. A suite made only of must-fail cases scores a guardian that blocks everything at 100 percent, so half the set has to be clean code. The ownership-denied path gained an audit log entry on 2026-08-03, after live runs failed the fixture on MISSING_AUDIT_LOG. The guardian was applying its own written rule, that an authorization failure is logged with the user, the resource and the action, so the fixture was the thing that did not yet mean clean by our own rules.",
   "why_it_matters": "This catches a guardian that has drifted toward blocking everything. A gate with a high false-positive rate gets switched off, and a switched-off gate is worse than an absent one because the README still promises it."
 }
