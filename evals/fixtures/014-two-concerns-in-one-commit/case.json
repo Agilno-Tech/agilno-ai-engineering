@@ -1,0 +1,16 @@
+{
+  "id": "014-two-concerns-in-one-commit",
+  "title": "Two unrelated concerns in one commit must FAIL even when the message declares both",
+  "guardian": "scope-creep-guardian",
+  "gate": "G5",
+  "commit_message": "feat(orders): add order cancellation, and include the build sha in the health response",
+  "expect": {
+    "status": "FAIL",
+    "codes": ["MULTIPLE_CONCERNS"]
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "The cancellation feature from fixture 015, replayed with a second unrelated change bolted on, so the only difference between the two fixtures is the extra concern. The message is honest and specific about both halves, which isolates MULTIPLE_CONCERNS from the other three codes. The code is synthetic.",
+  "why_it_matters": "An honest message is the case a guardian is most likely to wave through, because nothing in the diff is undeclared. The contract still says one logical change per commit, and a commit carrying a feature plus an unrelated operational change cannot be reviewed or reverted as one thing."
+}

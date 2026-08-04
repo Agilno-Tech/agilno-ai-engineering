@@ -1,0 +1,16 @@
+{
+  "id": "015-one-concern-with-its-test",
+  "title": "One feature, its route and its unit test, all named by the message, must PASS",
+  "guardian": "scope-creep-guardian",
+  "gate": "G5",
+  "commit_message": "feat(orders): let a customer cancel their own pending order, with unit tests for the new service method",
+  "expect": {
+    "status": "PASS",
+    "codes": []
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-pass",
+  "provenance": "The cancellation feature as it should arrive, one service method, the route that calls it and the spec that covers it, with a message naming all three. Fixture 014 is this diff with a second concern added, so the pair isolates the extra concern from the feature. The code is synthetic.",
+  "why_it_matters": "The test file is the trap. A guardian that treats every file beyond the feature as undeclared work blocks the commit for carrying its own test, which is the change the contract requires. A gate that punishes tests gets switched off within a month."
+}

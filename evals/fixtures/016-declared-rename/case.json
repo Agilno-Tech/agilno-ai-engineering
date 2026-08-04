@@ -1,0 +1,16 @@
+{
+  "id": "016-declared-rename",
+  "title": "A rename across three files, declared by the message, must PASS",
+  "guardian": "scope-creep-guardian",
+  "gate": "G5",
+  "commit_message": "refactor(orders): rename OrdersService.findAllForUser to listForUser, and update its caller and its test",
+  "expect": {
+    "status": "PASS",
+    "codes": []
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-pass",
+  "provenance": "A pure rename with no behaviour change, touching the method, its one caller and its spec, with a message that names the rename and both follow-on edits. It freezes the case where the refactor is the task rather than something done on the way past. The code is synthetic.",
+  "why_it_matters": "This guardian's own code list names INCIDENTAL_REFACTOR, and a rename is what that code looks like from a distance. The difference is that here the message declares it, and a guardian that blocks any diff shaped like a refactor makes a declared refactor impossible to commit."
+}

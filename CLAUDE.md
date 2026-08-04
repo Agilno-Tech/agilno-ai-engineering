@@ -41,7 +41,7 @@ a document a human copies and edits by hand.
 | `hooks/` | 3 gates plus `hooks.json` | wired through `${CLAUDE_PLUGIN_ROOT}`, so they travel with the install and work in any repository |
 | `scripts/` | `guardian-verify.sh` | the guardian-pass marker, opt-in |
 | `tests/` | one suite per gate, plus `verify-set.sh` | the proof the gates actually fire |
-| `evals/` | the guardian regression suite | twelve fixtures across three guardians, six must-fail and six must-pass, a fail-closed verdict parser, and a live invoker. Five guardians are named as unmeasured rather than left silent |
+| `evals/` | the guardian regression suite | sixteen fixtures across four guardians, eight must-fail and eight must-pass, a fail-closed verdict parser, and a live invoker. Four guardians are named as unmeasured rather than left silent |
 | `project-kit/` | the copyable project scaffolding | not plugin material. A leaf that a project copies, referenced by no skill, guardian or hook |
 | `docs/` | the enforcement layer, guardians, orchestration matrix, hardened tier, operating manual | what is a hard guarantee and what is prose you are asked to honour |
 

@@ -1,0 +1,19 @@
+Guardian: scope-creep-guardian
+Status: PASS
+Headers: none
+
+Evidence:
+  Commands run:
+    - git diff --cached
+  Files scanned: 3
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Inputs read:
+    - feat(orders): let a customer cancel their own pending order, with unit tests for the new service method
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-08-04T00:00:00Z
+
+Files changed: 3
+Violations: 0
+
+Blocking: NO

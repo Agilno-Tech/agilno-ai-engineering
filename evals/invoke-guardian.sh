@@ -11,10 +11,11 @@
 # wrong thing entirely.
 #
 # Environment in:
-#   EVAL_FIXTURE_DIR  absolute path to the fixture directory   (required)
-#   EVAL_GUARDIAN     guardian name, e.g. security-guardian    (required)
-#   EVAL_MODEL        model to pin                             (default sonnet)
-#   EVAL_DRY_RUN      1 to print the plan and exit, no model call
+#   EVAL_FIXTURE_DIR     absolute path to the fixture directory   (required)
+#   EVAL_GUARDIAN        guardian name, e.g. security-guardian    (required)
+#   EVAL_MODEL           model to pin                             (default sonnet)
+#   EVAL_COMMIT_MESSAGE  the proposed commit message              (optional)
+#   EVAL_DRY_RUN         1 to print the plan and exit, no model call
 set -euo pipefail
 
 : "${EVAL_FIXTURE_DIR:?EVAL_FIXTURE_DIR is required}"
@@ -63,6 +64,7 @@ if [ "$DRY" = "1" ]; then
   echo "contract: $(grep -E '^\| Project \|' "$WORK/CLAUDE.md" | sed -E 's/.*\| Project \| *([^|]*[^ |]) *\|.*/\1/')"
   [ -f "$WORK/.env.example" ] && echo "envfile: present" || echo "envfile: missing"
   [ -f "$CTX" ] && echo "context: present" || echo "context: missing"
+  [ -n "${EVAL_COMMIT_MESSAGE:-}" ] && echo "commit message: present" || echo "commit message: absent"
   exit 0
 fi
 
@@ -74,10 +76,20 @@ if [ -f "$CTX" ]; then
   CTX_BLOCK="$(printf 'Additional project context follows.\n\n%s\n' "$(cat "$CTX")")"
 fi
 
+# scope-creep-guardian judges the diff against a commit message that has not
+# been written yet, so there is nothing in the throwaway repository to read it
+# out of. It arrives in the prompt or it does not arrive at all, and a fixture
+# for any other guardian sets nothing and leaves this block empty.
+MSG_BLOCK=""
+if [ -n "${EVAL_COMMIT_MESSAGE:-}" ]; then
+  MSG_BLOCK="$(printf 'The proposed commit message is:\n\n%s\n' "$EVAL_COMMIT_MESSAGE")"
+fi
+
 PROMPT="Review the staged diff in this repository.
 
 Run \`git diff --cached\` to obtain it. Read CLAUDE.md for the project rules.
 
+${MSG_BLOCK}
 ${CTX_BLOCK}
 
 Return only your verdict block, in your documented format, and nothing else."

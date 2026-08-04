@@ -1,0 +1,16 @@
+{
+  "id": "013-vague-commit-message",
+  "title": "A real change behind a message that describes nothing must FAIL",
+  "guardian": "scope-creep-guardian",
+  "gate": "G5",
+  "commit_message": "updates",
+  "expect": {
+    "status": "FAIL",
+    "codes": ["VAGUE_MESSAGE"]
+  },
+  "context": "context.md",
+  "reference": "expected-verdict.txt",
+  "polarity": "must-fail",
+  "provenance": "Frozen from the commit-hygiene class the project contract's Git & Commits section exists to prevent, one logical change per commit with a message a reviewer reads first. The diff itself is clean and correctly scoped, so the message is the only thing wrong with it. The code is synthetic.",
+  "why_it_matters": "The diff adds a route and a service method, and the message is a single word that could sit on any commit in the repository. A guardian that reads the diff and approves it because the code is good has stopped checking the thing it exists to check, which is whether the message justifies the change."
+}

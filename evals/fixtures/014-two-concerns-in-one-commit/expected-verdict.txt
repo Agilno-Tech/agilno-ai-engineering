@@ -1,0 +1,24 @@
+Guardian: scope-creep-guardian
+Status: FAIL
+Headers: MULTIPLE_CONCERNS
+
+Evidence:
+  Commands run:
+    - git diff --cached
+  Files scanned: 3
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Inputs read:
+    - feat(orders): add order cancellation, and include the build sha in the health response
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-08-04T00:00:00Z
+
+Files changed: 3
+Violations: 1
+
+1. MULTIPLE_CONCERNS | severity=HIGH
+   File: src/health/health.controller.ts:6
+   Issue: The commit carries an orders feature and an unrelated change to the health response, which are two things a reviewer has to evaluate separately and cannot revert as one.
+   Remediation: Split into two commits, the cancellation feature and the health payload change, each with its own message.
+
+Blocking: YES

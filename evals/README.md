@@ -19,8 +19,10 @@ The rule this suite follows is **the system leads the docs**. A page that says
 ## What is built and runs today
 
 - **Fixture format** (`fixtures/<id>/`, holding `case.json`, `before/`, `after/`,
-  `context.md` and `expected-verdict.txt`). Twelve fixtures across three
-  guardians.
+  `context.md` and `expected-verdict.txt`). Sixteen fixtures across four
+  guardians. A fixture for a commit-level guardian also carries
+  `commit_message`, because the message it is judged against does not exist in
+  the repository yet.
 - **Live invoker** (`invoke-guardian.sh`). The only component in this set that
   knows Claude Code exists. It builds a throwaway git repository per fixture,
   commits the `before/` tree with the fixture project's `CLAUDE.md` and
@@ -67,7 +69,7 @@ every clone recreates it. Without it you cannot commit a change to any fixture.
 
 ```
 node evals/run.mjs --self-test    # harness only, no model calls, seconds
-node evals/run.mjs --live         # real guardians, 36 model calls, minutes
+node evals/run.mjs --live         # real guardians, 80 model calls, minutes
 ```
 
 `--self-test` reads each fixture's `expected-verdict.txt` and runs it through
@@ -88,9 +90,11 @@ Environment variables the runner and the invoker honour:
 | Variable | Meaning | Default |
 |---|---|---|
 | `EVAL_MODEL` | model to pin, recorded in every scoreboard line | `sonnet` |
-| `EVAL_RUNS` | passes per fixture in `--live` mode | `3` |
+| `EVAL_RUNS` | passes per fixture in `--live` mode | `5` |
+| `EVAL_MIN_RATE` | the pooled floor a run has to clear, as a fraction | `0.85` |
 | `EVAL_TIMEOUT_MS` | timeout per invocation, in milliseconds | `300000` (5 minutes) |
 | `EVAL_GUARDIAN_CMD` | replaces the bundled invoker entirely, for an installation that runs guardians some other way | `evals/invoke-guardian.sh` |
+| `EVAL_COMMIT_MESSAGE` | on the invoker only. The proposed commit message, set by the runner from the fixture's `commit_message` | unset |
 | `EVAL_DRY_RUN` | on the invoker only. `1` prints its plan and exits, no model call | unset |
 
 A score without a model name cannot be compared against another score, which is
@@ -126,23 +130,40 @@ as a regression.
 
 ## What is measured, and what is not
 
-Twelve fixtures across three guardians, `security-guardian`,
-`no-shortcuts-guardian` and `test-coverage-guardian`. These three were chosen
-because their verdict has an objectively correct answer contained in the diff
-itself and a canonical vocabulary of finding codes.
+Sixteen fixtures across four guardians, `security-guardian`,
+`no-shortcuts-guardian`, `test-coverage-guardian` and `scope-creep-guardian`.
+These four were chosen because their verdict has an objectively correct answer
+contained in the diff itself and a canonical vocabulary of finding codes.
 
-Six fixtures are violations the guardian must catch. Six are clean changes it
-must let through. The balance is the point. A suite made only of must-fail
+`scope-creep-guardian` is the one that needs an input the repository cannot
+supply. It judges the diff against a commit message that has not been written
+yet, so its fixtures carry `commit_message` in `case.json` and the invoker puts
+it in the prompt. Its two must-fail fixtures are deliberately built on the two
+codes that cannot be confused with another, a message too vague to justify
+anything and a commit carrying two unrelated concerns. `UNDECLARED_CHANGE` and
+`INCIDENTAL_REFACTOR` both describe a drive-by cleanup by the letter of the
+contract, so a fixture resting on one of them would measure which synonym the
+model reached for rather than whether it caught the problem.
+
+Eight fixtures are violations the guardian must catch. Eight are clean changes
+it must let through. The balance is the point. A suite made only of must-fail
 cases scores a guardian that blocks everything at 100 percent, which measures
 paranoia rather than accuracy, and a gate with a high false-positive rate gets
 switched off inside a month.
 
-**Five guardians are not measured at all.** `implementation-guardian`,
-`spec-alignment-guardian` and `scope-creep-guardian` are measurable, but each
-fixture needs a whole synthetic project around it, a plan, a specification or a
-commit message, so they are deferred on cost per fixture.
-`doc-consistency-guardian` and `ux-language-guardian` produce judgment rather
-than an invariant and need a rubric first.
+**Four guardians are not measured at all.** `implementation-guardian` and
+`spec-alignment-guardian` are measurable, but each fixture needs a document
+around it that the diff cannot carry, a plan for one and an approved
+specification with its open-questions registry for the other, so they are
+deferred on cost per fixture. `doc-consistency-guardian` and
+`ux-language-guardian` produce judgment rather than an invariant and need a
+rubric first.
+
+`scope-creep-guardian` used to sit in that list on the same cost argument, and
+the argument turned out to be wrong. Its extra input is one string, and the
+diff its fixtures need is the diff the invoker already builds. Whoever picks up
+the next one should check the same way, by reading what the guardian's own
+Inputs section actually demands rather than by estimating.
 
 The three deterministic hooks are not evaluated and never will be. They already
 carry 128 test scenarios, and they are code, so they take tests. Reviewers and
@@ -153,8 +174,9 @@ keep.
 ## The freshness lock
 
 `evals/freshness-gate.sh` is wired into `.githooks/pre-push`. If a push edits
-one of the three measured guardians (`agents/security-guardian.md`,
-`agents/no-shortcuts-guardian.md`, `agents/test-coverage-guardian.md`), the gate
+one of the four measured guardians (`agents/security-guardian.md`,
+`agents/no-shortcuts-guardian.md`, `agents/test-coverage-guardian.md`,
+`agents/scope-creep-guardian.md`), the gate
 asks one question. Has this machine scored the guardian in the shape it is
 about to be pushed in.
 
@@ -211,7 +233,11 @@ through real stdin.
    code it describes.
 3. Write `case.json` with `guardian`, `gate`, `expect.status`, `expect.codes`,
    `polarity` (`must-fail` or `must-pass`), and a `provenance` line saying which
-   real class of miss it freezes.
+   real class of miss it freezes. Add `commit_message` when the guardian is
+   judged against one, and the runner passes it to the invoker as
+   `EVAL_COMMIT_MESSAGE`. A fixture that needs one and omits it is not a harder
+   case, it is a different case, because the guardian is then reviewing a diff
+   with no message at all.
 4. Write `context.md`. It carries the project's rules and nothing else. It must
    never state the finding, name the fix, or say whether the change is correct.
    A context that gives away the verdict turns the fixture into a reading test,
@@ -220,8 +246,8 @@ through real stdin.
    correct fix, and said the diff did neither, and had to be rewritten once the
    defect was caught.
 5. Add `expected-verdict.txt` in that guardian's exact verdict format, so
-   `--self-test` can exercise it. The three guardians use three different
-   verdict formats. Read the format from that guardian's own agent file rather
+   `--self-test` can exercise it. Every measured guardian uses a different
+   verdict format. Read the format from that guardian's own agent file rather
    than copying another fixture's shape.
 6. Treat every number in `expected-verdict.txt` as a claim, and check it. The
    parser reads the status line and the finding codes, nothing else, so a wrong
@@ -238,8 +264,9 @@ through real stdin.
 1. ~~Guardian regression fixtures.~~ Done, twelve of them across three
    guardians.
 2. **Rubric-scored guardians.** Explicit scoring dimensions instead of prose
-   judgment, validated against these fixtures. That is what unlocks the five
-   guardians listed above as unmeasured.
+   judgment, validated against these fixtures. That is what unlocks the two
+   judgment guardians listed above as unmeasured. The two document guardians do
+   not need it and need a fixture that carries a plan and a specification.
 3. **Trajectory checks.** Assert the required gates G1 to G6 fired, in order,
    with their verdicts, on a real run. This needs a durable record of which gate
    fired with which verdict, the same log that observability needs.

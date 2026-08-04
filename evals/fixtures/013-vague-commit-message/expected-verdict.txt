@@ -1,0 +1,24 @@
+Guardian: scope-creep-guardian
+Status: FAIL
+Headers: VAGUE_MESSAGE
+
+Evidence:
+  Commands run:
+    - git diff --cached
+  Files scanned: 2
+  Files scanned digest: 0000000000000000000000000000000000000000000000000000000000000000
+  Digest scope: diff
+  Inputs read:
+    - updates
+  Diff base SHA: n/a
+  Verdict timestamp: 2026-08-04T00:00:00Z
+
+Files changed: 2
+Violations: 1
+
+1. VAGUE_MESSAGE | severity=HIGH
+   File: src/orders/orders.controller.ts:26
+   Issue: The message is the single word "updates", which describes no change at all, so nothing in this diff is justified by it.
+   Remediation: Reword the message to name the endpoint being added and the service method behind it, then commit again.
+
+Blocking: YES

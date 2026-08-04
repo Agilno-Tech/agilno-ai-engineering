@@ -33,7 +33,7 @@ set -uo pipefail
 BASE="${1:?base ref required}"
 HEAD_REF="${2:?head ref required}"
 
-MEASURED="agents/security-guardian.md agents/no-shortcuts-guardian.md agents/test-coverage-guardian.md"
+MEASURED="agents/security-guardian.md agents/no-shortcuts-guardian.md agents/test-coverage-guardian.md agents/scope-creep-guardian.md"
 
 # git diff is checked for failure, not just for output. A ref this repository
 # does not have makes it exit non-zero with empty stdout, which reads exactly
@@ -58,7 +58,7 @@ refuse() {
   echo
   echo "$1"
   echo
-  echo "The eval suite measures these three guardians, so a change to one of"
+  echo "The eval suite measures these four guardians, so a change to one of"
   echo "them needs a passing live run on this machine that covers the guardian"
   echo "as it now stands."
   echo

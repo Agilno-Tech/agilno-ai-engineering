@@ -21,19 +21,19 @@ are checkable.
 | `agents/` | 8 fail-closed review gates. Every one is read-only and returns a verdict |
 | `hooks/` | 3 operational gates. Two are always on, build health waits for configuration |
 | `skills/` | 34 skills. 12 audit dimension reviewers, the audit orchestrator, the delivery workflow, craft and stacks |
-| `evals/` | The guardian regression suite. Twelve fixtures across three guardians, six must-fail and six must-pass, a fail-closed verdict parser, a live invoker and a scoreboard |
+| `evals/` | The guardian regression suite. Sixteen fixtures across four guardians, eight must-fail and eight must-pass, a fail-closed verdict parser, a live invoker and a scoreboard |
 | `project-kit/` | Copyable project scaffolding, the contract and the conventions |
 | `docs/` | What is a hard guarantee and what is a request, how the gates order themselves, and the hardened tier |
 
 ## What is deliberately not here
 
 - **A measured verdict on all eight guardians, and a trend.** `evals/` invokes
-  real guardians now, against twelve frozen fixtures with three replays each,
-  so the layer is measured rather than asserted. Three of the eight are covered
-  and the other five are not. One machine on one day is a reading rather than a
-  trend, which is why `scores.jsonl` stays git-ignored. The early live runs also
-  show the two directions are not equally solved, planted defects get caught
-  while clean code still draws findings, so read `evals/README.md` before
+  real guardians now, against sixteen frozen fixtures with five replays each,
+  so the layer is measured rather than asserted. Four of the eight are covered
+  and the other four are not. One machine on one day is a reading rather than a
+  trend, which is why `scores.jsonl` stays git-ignored. An early reading that
+  the guardians flag clean code did not survive being investigated, and every
+  cause turned out to be somewhere else, so read `evals/README.md` before
   quoting anything from a run.
 - **A GitLab instance this has run against.** The GitLab paths in the pull
   request skills are written from GitLab's documented API and have not been

@@ -26,6 +26,7 @@
 //   EVAL_FIXTURE_DIR   absolute path to the fixture directory
 //   EVAL_GUARDIAN      the guardian name, e.g. security-guardian
 //   EVAL_MODEL         the model to run, e.g. sonnet
+//   EVAL_COMMIT_MESSAGE  the fixture's commit_message, only when it has one
 //
 // This script itself also reads, in --live mode:
 //   EVAL_RUNS          passes per fixture               (default 5)
@@ -201,6 +202,11 @@ async function invokeLive(fx) {
     EVAL_GUARDIAN: fx.case.guardian,
     EVAL_MODEL: MODEL,
   };
+  // A commit-level guardian is invoked with a message that does not exist in
+  // the repository yet, so the fixture carries it and the invoker puts it in
+  // the prompt. Set only when the fixture has one, because an empty variable
+  // and an absent one have to mean the same thing to the invoker.
+  if (fx.case.commit_message) env.EVAL_COMMIT_MESSAGE = fx.case.commit_message;
   const opts = {
     env,
     encoding: "utf8",
