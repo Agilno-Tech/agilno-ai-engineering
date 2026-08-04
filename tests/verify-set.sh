@@ -435,8 +435,18 @@ fi
 # Naming the file in any step is enough. Asserting one step per test would
 # forbid grouping several into one `run:` block, which is the readable way to
 # write them.
+# Both runners are checked, and for different failures. A test missing from the
+# workflow runs nowhere automatic. A test missing from the pre-push hook runs
+# only after the push, which is how a red main happens: the author sees a clean
+# local gate, pushes, and finds out from CI. Requiring both keeps the two lists
+# from drifting apart, so widening one is not a thing anyone has to remember.
 CI_WORKFLOW=".github/workflows/verify.yml"
-if [ -f "$CI_WORKFLOW" ]; then
+PRE_PUSH=".githooks/pre-push"
+for runner in "$CI_WORKFLOW" "$PRE_PUSH"; do
+  if [ ! -f "$runner" ]; then
+    bad "$runner is missing, so it runs none of these suites"
+    continue
+  fi
   # Comments are stripped before the search, and the reason is the whole point
   # of this check. Searching the raw file asks whether the name is MENTIONED.
   # A step deleted but left behind in a comment satisfies that and runs nothing,
@@ -444,24 +454,23 @@ if [ -f "$CI_WORKFLOW" ]; then
   # section exists to catch. Verified by planting exactly that.
   #
   # Residual limit, stated rather than left to be discovered: a filename inside
-  # a step's `name:` would still count. Parsing the YAML to isolate `run:`
-  # blocks is the complete answer and is more machinery than a shell gate should
-  # carry. Comments are where this actually goes wrong.
-  ci_body="$(sed 's/[[:space:]]#.*$//; s/^[[:space:]]*#.*$//' "$CI_WORKFLOW")"
+  # a step's `name:`, or inside a message the hook prints, would still count.
+  # Parsing the YAML to isolate `run:` blocks is the complete answer and is more
+  # machinery than a shell gate should carry. Comments are where this actually
+  # goes wrong.
+  runner_body="$(sed 's/[[:space:]]#.*$//; s/^[[:space:]]*#.*$//' "$runner")"
   unrun=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    printf '%s\n' "$ci_body" | grep -qF "$f" || unrun="${unrun} $f"
+    printf '%s\n' "$runner_body" | grep -qF "$f" || unrun="${unrun} $f"
   done < <(find tests evals \( -name 'test-*.sh' -o -name '*.test.mjs' \) 2>/dev/null \
              | sed 's|^\./||' | sort)
   if [ -n "$unrun" ]; then
-    bad "named in no CI step, so nothing runs them:${unrun}"
+    bad "named in no step of $runner, so it does not run there:${unrun}"
   else
-    ok "every test is named in $CI_WORKFLOW"
+    ok "every test is named in $runner"
   fi
-else
-  bad "$CI_WORKFLOW is missing, so nothing runs these suites anywhere but locally"
-fi
+done
 
 # ------------------------------------------------------------------- 7. json
 for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json; do

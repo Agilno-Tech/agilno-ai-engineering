@@ -10,6 +10,71 @@ if ! ./tests/verify-set.sh; then
   exit 1
 fi
 
+# The deterministic suites, the same set .github/workflows/verify.yml runs.
+#
+# Until this block existed the hook ran the gate above and nothing else, so a
+# push could pass every local check and still turn main red. That is not
+# hypothetical, it is how it happened twice in two days: a stale gate scenario
+# and a stale unit test both reached main because the gate they broke was one
+# the hook never ran. The whole set costs about twelve seconds, so cost was
+# never the reason to leave it out.
+#
+# verify-set.sh asserts that every test named in the CI workflow is named here
+# too, so the two lists cannot quietly drift apart.
+#
+# Three details are deliberate.
+#
+# The block is skipped outside this repository, and says so. The gate suites
+# drive this hook directly against throwaway fixture repositories that hold a
+# stub or two and none of these suites, so running them there would fail on
+# every one and refuse a push the fixture exists to make a point about. The
+# plugin manifest is the marker because no fixture creates one. Inside this
+# repository there is no per-file existence check on purpose: a suite whose file
+# has been renamed away must fail loudly here, not quietly disappear.
+#
+# Every suite gets its stdin from /dev/null. Git feeds the ref list to this
+# hook on stdin and the freshness loop below reads it, so a suite that read
+# stdin would eat the refs and leave the loop with nothing to judge.
+#
+# All of them run even after one fails, and every failure is reported. CI stops
+# at the first failing step, which is exactly how the second of the two red
+# steps stayed hidden behind the first for a day. A hook that repeats that
+# tells you half the truth about a push you are about to make.
+suites=(
+  "bash tests/test-safety-gate.sh"
+  "bash tests/test-guardian-gate.sh"
+  "bash tests/test-build-health-gate.sh"
+  "bash tests/test-eval-freshness.sh"
+  "node evals/run.mjs --self-test"
+  "node evals/lib/parse-verdict.test.mjs"
+  "node evals/lib/aggregate.test.mjs"
+  "bash evals/tests/test-concurrency.sh"
+  "bash evals/tests/test-fixture-project.sh"
+  "bash evals/tests/test-invoke-guardian.sh"
+  "bash evals/tests/test-invoker-space-path.sh"
+)
+if [ ! -f .claude-plugin/plugin.json ]; then
+  echo "  skip  suites: this working tree is not the plugin repository"
+else
+  broken=0
+  for suite in "${suites[@]}"; do
+    if out="$($suite </dev/null 2>&1)"; then
+      printf '  ok    %s\n' "$suite"
+    else
+      printf '  FAIL  %s\n' "$suite"
+      printf '%s\n' "$out" | tail -20 | sed 's/^/          /'
+      broken=$((broken + 1))
+    fi
+  done
+  if [ "$broken" -gt 0 ]; then
+    echo
+    echo "push refused. $broken suite(s) above did not pass."
+    echo "CI runs every one of them, so this push turns main red."
+    echo "fix them, or use --no-verify and own the consequences."
+    exit 1
+  fi
+fi
+
 # The eval freshness lock. A change to a measured guardian needs a passing live
 # run on this machine that covers the guardian as it now stands, or the score on
 # record describes a guardian that no longer exists. The gate reads the local

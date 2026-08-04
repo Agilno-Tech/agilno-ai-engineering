@@ -76,7 +76,9 @@ identifier in content, in a path, in commit author metadata **or anywhere in
 committed history**, no long dash in the documentation a person reads, every
 pointer inside the kit resolves, no reference to a private source repository's
 internals, the directory and manifest structure, 34 skills with matching
-frontmatter, 8 correctly named guardians, and 3 gates each with a test.
+frontmatter, 8 correctly named guardians, 3 gates each with a test, and that
+every test file is named both in the CI workflow and in the pre-push hook, so a
+suite cannot sit there with nothing running it.
 
 Two things about it are deliberate and look like bugs until you know why.
 
@@ -101,10 +103,14 @@ do not paste an example of it.
 
 ### 1. Change a gate, run its suite
 ```bash
-bash tests/test-safety-gate.sh        # 78 scenarios
-bash tests/test-guardian-gate.sh      # 32 scenarios, against real throwaway repos
+bash tests/test-safety-gate.sh        # 135 scenarios
+bash tests/test-guardian-gate.sh      # 54 scenarios, against real throwaway repos
 bash tests/test-build-health-gate.sh  # 18 scenarios
 ```
+`.githooks/pre-push` runs all three for you, along with every other
+deterministic suite, so forgetting one is caught before the push rather than by
+CI afterwards. Running them by hand while you work is still faster than finding
+out at push time.
 A gate without a passing test is a gate nobody can safely change, which means
 it eventually gets switched off instead of fixed. The first section of the
 guardian and build-health suites asserts the gate is **inert by default**. That

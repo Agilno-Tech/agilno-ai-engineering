@@ -69,8 +69,10 @@ hooks from `.git/hooks`, which is not tracked, so the pre-push gate in
 does that, checks the hooks are executable, and runs the gate once.
 
 **Before you open a PR.** Run `./tests/verify-set.sh`. It blocks every push and
-it will refuse yours for reasons that are faster to fix than to argue with. If
-you touched a gate, run that gate's suite too and put the output in the PR.
+it will refuse yours for reasons that are faster to fix than to argue with. The
+same hook then runs every deterministic suite in the repository, the ones CI
+runs, so a suite you broke stops the push instead of turning the pull request
+red. If you touched a gate, put its suite output in the PR.
 `CLAUDE.md` at the root has the full list of rules a change here has to hold.
 
 You will see a `WARN` about `tests/forbidden-terms.local`. That is expected and
