@@ -7,11 +7,32 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 fails=0
-bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
-ok()  { echo "  ok    $*"; }
+skips=0
+bad()  { echo "  FAIL  $*"; fails=$((fails + 1)); }
+ok()   { echo "  ok    $*"; }
+# A scenario with no subject left is reported, never quietly dropped. A silent
+# skip prints as a clean run and is the same lie as a check that cannot fail.
+skip() { echo "  SKIP  $*"; skips=$((skips + 1)); }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+
+# The unmeasured example is derived, never hardcoded. Scenario 6 needs a
+# guardian the suite genuinely does not measure, and that set shrinks every
+# time another guardian gets measured. A hardcoded name silently becomes wrong
+# on the commit that measures it: that is exactly how this suite went red, when
+# scope-creep-guardian was added to MEASURED while still standing here as the
+# unmeasured example. So read the gate's own list and pick anything not on it.
+MEASURED_LIST="$(sed -n 's/^MEASURED="\(.*\)"$/\1/p' "$REPO/evals/freshness-gate.sh")"
+[ -n "$MEASURED_LIST" ] || bad "could not read the MEASURED list out of evals/freshness-gate.sh, so scenario 6 cannot know what is unmeasured"
+
+UNMEASURED=""
+for g in "$REPO"/agents/*-guardian.md; do
+  rel="agents/$(basename "$g")"
+  case " $MEASURED_LIST " in *" $rel "*) continue ;; esac
+  UNMEASURED="$rel"
+  break
+done
 
 # evals/scores.jsonl is git-ignored in the real repository, so every fixture
 # here ignores it too. That is the whole point of the redesign: the gate reads
@@ -26,7 +47,7 @@ setup() {
   printf 'evals/scores.jsonl\n' > .gitignore
   echo "guardian" > agents/security-guardian.md
   echo "guardian" > agents/no-shortcuts-guardian.md
-  echo "other"    > agents/scope-creep-guardian.md
+  [ -n "$UNMEASURED" ] && echo "other" > "$UNMEASURED"
   : > evals/scores.jsonl
   echo "readme" > README.md
   git add -A
@@ -99,14 +120,20 @@ else
   ok "rejects a failing live score"
 fi
 
-# 6. an unmeasured guardian is not gated, and says so honestly
-setup
-echo "edited" >> agents/scope-creep-guardian.md
-commit_all edit
-if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
-  ok "inert on an unmeasured guardian"
+# 6. an unmeasured guardian is not gated, and says so honestly. The subject is
+# whichever guardian is not on the gate's own MEASURED list, so measuring one
+# more of them moves this scenario rather than breaking it.
+if [ -z "$UNMEASURED" ]; then
+  skip "inert on an unmeasured guardian, every guardian in agents/ is now measured so the scenario has no subject"
 else
-  bad "fired on a guardian the suite does not measure"
+  setup
+  echo "edited" >> "$UNMEASURED"
+  commit_all edit
+  if bash evals/freshness-gate.sh "$BASE" HEAD >/dev/null 2>&1; then
+    ok "inert on an unmeasured guardian ($UNMEASURED)"
+  else
+    bad "fired on $UNMEASURED, which is not on the gate's MEASURED list"
+  fi
 fi
 
 # 7. two different records must not together satisfy the gate. One line carries
@@ -387,4 +414,5 @@ fi
 
 echo
 if [ "$fails" -gt 0 ]; then echo "FAILED ($fails)"; exit 1; fi
+if [ "$skips" -gt 0 ]; then echo "PASSED ($skips skipped)"; exit 0; fi
 echo "PASSED"
