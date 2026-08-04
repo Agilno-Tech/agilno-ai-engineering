@@ -102,3 +102,33 @@ test("an empty fixture list is INCONCLUSIVE, not a vacuous PASS", () => {
   assert.equal(r.outcome, "INCONCLUSIVE");
   assert.equal(r.exitCode, 2);
 });
+
+// The same argument one step along. A list with fixtures in it but no invocation
+// data anywhere is equally unjudgeable, because rule 2 has nothing to pool. It
+// used to read FAILED over zero invocations, which is a regression reported
+// against a run that was never measured.
+test("fixtures with no invocation data are INCONCLUSIVE, not a rule 2 failure", () => {
+  const r = runOutcome([
+    { id: "001", result: "PASS" },
+    { id: "002", result: "PASS" },
+  ]);
+  assert.equal(r.outcome, "INCONCLUSIVE");
+  assert.equal(r.exitCode, 2);
+  assert.equal(r.failed, 0);
+});
+
+// The precedence is deliberate and this pins it, because either order is
+// arguable and both are fail-closed. Missing invocation data outranks rule 1, so
+// a FAIL verdict with no data behind it reports the missing data rather than the
+// failure. Both exit non-zero, so nothing is waved through either way, and the
+// question is only which sentence the person reading it gets. "No invocation
+// data" is the one they can act on, because that is the actual defect.
+test("missing invocation data outranks a FAIL verdict, and says so", () => {
+  const r = runOutcome([
+    { id: "001", result: "PASS" },
+    { id: "002", result: "FAIL" },
+  ]);
+  assert.equal(r.outcome, "INCONCLUSIVE");
+  assert.equal(r.exitCode, 2);
+  assert.match(r.reason, /invocation data/);
+});

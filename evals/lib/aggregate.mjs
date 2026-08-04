@@ -92,6 +92,26 @@ export function runOutcome(fixtureResults, opts = {}) {
     return { ...base, outcome: "INCONCLUSIVE", exitCode: 2, reason: "an invocation errored" };
   }
 
+  // Rule 2 pools passes and runs, so with no invocation data at all there is no
+  // pooled rate and nothing for the floor to compare against. Falling through,
+  // that shape read FAILED with the reason "pooled rate 0.0% is below the 85%
+  // floor, over 0 invocations", a sentence that describes nothing and reports a
+  // regression that was never measured. It gets the same answer as the empty
+  // list above, on the same argument: an input this module cannot judge is
+  // inconclusive rather than a failure.
+  //
+  // run.mjs writes both fields on every record it produces, including for an
+  // errored invocation, so this holds the caller contract rather than guarding
+  // against any run the suite actually performs.
+  if (totalRuns === 0) {
+    return {
+      ...base,
+      outcome: "INCONCLUSIVE",
+      exitCode: 2,
+      reason: "no fixture carried any invocation data",
+    };
+  }
+
   // Rule 1.
   if (failed > 0) {
     const names = fixtureResults
