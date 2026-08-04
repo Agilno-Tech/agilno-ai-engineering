@@ -21,36 +21,78 @@ test("FLAKY needs more than half, so 1 of 2 is FAIL not FLAKY", () => {
   assert.equal(aggregate(2, 2), "PASS");
 });
 
+// Every record below carries real passes and runs, which is what run.mjs
+// actually writes. Records that carried only a result were the reason these
+// tests went red: rule 2 pools those fields, so no run data meant a pooled rate
+// of zero, and a clean run read FAILED over zero invocations. The FLAKY cases
+// underneath were green through the same accident rather than on their merits.
+
 test("a clean run exits 0", () => {
-  const r = runOutcome([{ result: "PASS" }, { result: "PASS" }]);
+  const r = runOutcome([
+    { id: "001", result: "PASS", passes: 3, runs: 3 },
+    { id: "002", result: "PASS", passes: 3, runs: 3 },
+  ]);
   assert.equal(r.outcome, "PASS");
   assert.equal(r.exitCode, 0);
   assert.equal(r.flaky, 0);
+  assert.equal(r.rate, 1);
 });
 
-test("any FAIL fails the run", () => {
-  const r = runOutcome([{ result: "PASS" }, { result: "FAIL" }]);
+test("any FAIL fails the run by rule 1, and the reason names the fixture", () => {
+  const r = runOutcome([
+    { id: "001", result: "PASS", passes: 3, runs: 3 },
+    { id: "002", result: "FAIL", passes: 1, runs: 3 },
+  ]);
   assert.equal(r.outcome, "FAILED");
   assert.equal(r.exitCode, 1);
+  assert.equal(r.failed, 1);
+  assert.match(r.reason, /002 1\/3/);
 });
 
-test("a FLAKY fixture fails the run and is counted separately", () => {
-  const r = runOutcome([{ result: "PASS" }, { result: "FLAKY" }]);
-  assert.equal(r.outcome, "FAILED");
-  assert.equal(r.exitCode, 1);
+// The criterion says, in aggregate.mjs's own words, that a run can pass with
+// flaky fixtures in it. These two cases pin both sides of that: instability the
+// pooled rate absorbs, and instability broad enough to sink it.
+test("flaky fixtures do not fail a run whose pooled rate clears the floor", () => {
+  const r = runOutcome([
+    { id: "001", result: "PASS", passes: 5, runs: 5 },
+    { id: "002", result: "PASS", passes: 5, runs: 5 },
+    { id: "003", result: "PASS", passes: 5, runs: 5 },
+    { id: "004", result: "PASS", passes: 5, runs: 5 },
+    { id: "005", result: "FLAKY", passes: 4, runs: 5 },
+  ]);
+  assert.equal(r.outcome, "PASS");
+  assert.equal(r.exitCode, 0);
   assert.equal(r.flaky, 1);
+  assert.equal(r.failed, 0);
+  assert.equal(r.rate, 24 / 25);
+});
+
+test("a broad sag fails by rule 2 though no fixture is wrong more often than right", () => {
+  const r = runOutcome([
+    { id: "001", result: "FLAKY", passes: 3, runs: 5 },
+    { id: "002", result: "FLAKY", passes: 3, runs: 5 },
+    { id: "003", result: "FLAKY", passes: 3, runs: 5 },
+  ]);
+  assert.equal(r.outcome, "FAILED");
+  assert.equal(r.exitCode, 1);
+  assert.equal(r.failed, 0);
+  assert.equal(r.flaky, 3);
+  assert.match(r.reason, /pooled rate/);
 });
 
 test("an infrastructure error is INCONCLUSIVE, never FAILED", () => {
-  const r = runOutcome([{ result: "PASS" }, { result: "FAIL", error: "invoker exited 2" }]);
+  const r = runOutcome([
+    { id: "001", result: "PASS", passes: 3, runs: 3 },
+    { id: "002", result: "FAIL", passes: 0, runs: 3, error: "invoker exited 2" },
+  ]);
   assert.equal(r.outcome, "INCONCLUSIVE");
   assert.equal(r.exitCode, 2);
 });
 
 test("INCONCLUSIVE outranks FAILED so a broken environment never reads as a regression", () => {
   const r = runOutcome([
-    { result: "FAIL" },
-    { result: "FAIL", error: "connection refused" },
+    { id: "001", result: "FAIL", passes: 1, runs: 3 },
+    { id: "002", result: "FAIL", passes: 0, runs: 3, error: "connection refused" },
   ]);
   assert.equal(r.outcome, "INCONCLUSIVE");
 });
