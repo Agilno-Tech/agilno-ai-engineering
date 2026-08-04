@@ -92,8 +92,8 @@ Blocking: YES | NO
 
 1. **Fail-closed parser:** if a verdict does not parse as the structure above → treat as FAIL.
 2. **Status must be a literal match** (`PASS`/`FAIL`/`SKIPPED`). Anything else → FAIL.
-3. **Blocking: YES is forced** whenever any CRITICAL or HIGH finding is present. The orchestrator must not trust a guardian's `Blocking: NO` if the critical/high counter > 0.
-4. **`VERDICT_INCOMPLETE` header** = automatic FAIL regardless of the Status line.
+3. **The enumerated findings are the authority, and the summary is checked against them.** `Status`, `Blocking` and the finding counters are what the guardian *claims*. The numbered finding lines are what it *found*. Where the two disagree, the findings win. So `Blocking: YES` is forced whenever any finding line carries `severity=CRITICAL` or `severity=HIGH`, and a finding line whose severity cannot be read counts as blocking, because "nobody can tell how bad this is" fails closed. Do not key this on a counter: the counters are guardian-specific, from `Findings total: M` to `Findings: M` to a prose line, and a rule that reads them is only as reliable as the spelling. A counter of zero above an enumerated CRITICAL is not a clean verdict, it is a broken one, and rule 4 catches it.
+4. **`VERDICT_INCOMPLETE` = automatic FAIL regardless of the Status line.** It arrives two ways. A guardian declares it in `Headers:` when its own analysis is incomplete. Or it is derived, when the summary contradicts the findings under it, which is a guardian misreporting itself and is exactly as unusable as an analysis that never finished. `evals/lib/parse-verdict.mjs` implements both, and keeps the declared `Status` and `Blocking` beside the derived ones so the disagreement stays visible rather than being quietly overwritten.
 5. **Evidence digest scope:** each guardian declares its digest scope (diff / spec / mixed). Wrong scope for a guardian → FAIL.
 6. **Verdict timestamp** must be within the last 5 minutes (prevents replay of old verdicts).
 
