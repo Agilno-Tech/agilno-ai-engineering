@@ -261,7 +261,7 @@ through real stdin.
 
 ## What comes next
 
-1. ~~Guardian regression fixtures.~~ Done, twelve of them across three
+1. ~~Guardian regression fixtures.~~ Done, sixteen of them across four
    guardians.
 2. **Rubric-scored guardians.** Explicit scoring dimensions instead of prose
    judgment, validated against these fixtures. That is what unlocks the two

@@ -63,7 +63,7 @@ jobs:
 
       # None of these spends a model call. The invoker tests drive it through
       # EVAL_DRY_RUN and EVAL_GUARDIAN_CMD stubs, so `claude` is never needed on
-      # the runner. The live suite stays out of CI on purpose, because 36 model
+      # the runner. The live suite stays out of CI on purpose, because 80 model
       # calls per push is a cost nobody wants; the freshness lock is what keeps
       # a local live run honest instead.
       - name: eval harness integration tests

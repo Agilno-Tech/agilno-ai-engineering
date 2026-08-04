@@ -123,8 +123,9 @@ function loadFixtures() {
     .sort((a, b) => a.case.id.localeCompare(b.case.id));
 }
 
-// Run tasks with a cap on how many are in flight. 12 fixtures times 3 passes
-// is 36 model calls, and sequentially that is twenty minutes of waiting.
+// Run tasks with a cap on how many are in flight. 16 fixtures times the default
+// 5 passes is 80 model calls, and sequentially that is most of an hour of
+// waiting.
 async function mapWithLimit(items, limit, fn) {
   const out = new Array(items.length);
   let next = 0;
