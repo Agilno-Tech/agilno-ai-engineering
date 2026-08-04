@@ -85,12 +85,32 @@ if [ -n "${EVAL_COMMIT_MESSAGE:-}" ]; then
   MSG_BLOCK="$(printf 'The proposed commit message is:\n\n%s\n' "$EVAL_COMMIT_MESSAGE")"
 fi
 
+# The blocks are appended rather than interpolated, so a block that is empty
+# contributes nothing at all. Interpolating them leaves a stray blank line in
+# every prompt that has no commit message, which is every fixture for the other
+# three guardians. That would be a silent prompt change to twelve fixtures whose
+# code did not move, and their scores would stop being comparable with the runs
+# already on the scoreboard. An eval that edits its own prompt while claiming to
+# measure a regression is measuring itself.
+#
+# Written as if blocks. Under `set -e` a bare `[ -n "$x" ] && PROMPT=...` aborts
+# the whole script the first time the test is false.
 PROMPT="Review the staged diff in this repository.
 
 Run \`git diff --cached\` to obtain it. Read CLAUDE.md for the project rules.
+"
 
-${MSG_BLOCK}
-${CTX_BLOCK}
+if [ -n "$MSG_BLOCK" ]; then
+  PROMPT="$PROMPT
+$MSG_BLOCK"
+fi
+
+if [ -n "$CTX_BLOCK" ]; then
+  PROMPT="$PROMPT
+$CTX_BLOCK"
+fi
+
+PROMPT="$PROMPT
 
 Return only your verdict block, in your documented format, and nothing else."
 
