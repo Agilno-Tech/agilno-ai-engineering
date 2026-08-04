@@ -206,6 +206,21 @@ scenario "B11: global core.hooksPath asks";                    expect_ask 'git c
 scenario "B11: unsetting core.hooksPath asks";                 expect_ask 'git config --unset core.hooksPath' "B11"
 scenario "B11: an ordinary local git config passes";           expect_allow 'git config user.email dev@example.com'
 
+# The quiet spellings. Every scenario above this block used the words `git` and
+# `config`, which is exactly what the rule used to require, so the suite was
+# green on the one spelling the rule happened to catch. These three were all
+# pass-through until 2026-08-04, and the first two are verified to skip a
+# pre-commit hook that otherwise refuses the commit.
+scenario "B11: -c core.hooksPath on a commit asks";            expect_ask 'git -c core.hooksPath=/dev/null commit -m x' "B11"
+scenario "B11: -c core.hooksPath on a push asks";              expect_ask 'git -c core.hooksPath=/dev/null push origin main' "B11"
+scenario "B11: -c with an empty hooksPath asks";               expect_ask 'git -c core.hooksPath= commit -m x' "B11"
+scenario "B11: core.hooksPath through the environment asks";   expect_ask 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x' "B11"
+scenario "B11: appending hooksPath into .git/config asks";     expect_ask 'printf "[core]\n\thooksPath = /dev/null\n" >> .git/config' "B11"
+scenario "B11: sed rewriting .git/config asks";                expect_ask 'sed -i "" "s/x/y/" .git/config' "B11"
+scenario "B11: deleting .git/config asks";                     expect_ask 'rm .git/config' "B11"
+scenario "B11: reading .git/config passes";                    expect_allow 'cat .git/config'
+scenario "B11: an unrelated path holding config passes";       expect_allow 'cat src/config/database.ts'
+
 scenario "B11: deleting build-health.conf asks";               expect_ask 'rm .claude/hooks/build-health.conf' "B11"
 scenario "B11: overwriting build-health.conf asks";            expect_ask 'echo "SKIP=1" > .claude/hooks/build-health.conf' "B11"
 scenario "B11: moving build-health.conf away asks";            expect_ask 'mv .claude/hooks/build-health.conf /tmp/x' "B11"

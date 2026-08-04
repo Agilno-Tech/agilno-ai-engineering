@@ -103,7 +103,7 @@ do not paste an example of it.
 
 ### 1. Change a gate, run its suite
 ```bash
-bash tests/test-safety-gate.sh        # 135 scenarios
+bash tests/test-safety-gate.sh        # 144 scenarios
 bash tests/test-guardian-gate.sh      # 54 scenarios, against real throwaway repos
 bash tests/test-build-health-gate.sh  # 18 scenarios
 ```

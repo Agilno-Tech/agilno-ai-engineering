@@ -407,8 +407,36 @@ fi
 
 # The path git reads its hooks from. One line here silently disables every hook
 # in the repository, including the pre-push gate.
-if has_word "git" && has_word "config" && has_token_substr "core.hooksPath"; then
+#
+# Keyed on the setting alone, never on the verb. Requiring the words `git` and
+# `config` caught one spelling and missed the two quieter ones, both verified to
+# skip a pre-commit hook that otherwise refuses the commit:
+#
+#   git -c core.hooksPath=/dev/null commit         a per-command override
+#   GIT_CONFIG_KEY_0=core.hooksPath ... git commit the same thing through the env
+#
+# Both are worse than the form that was caught, because `git config` at least
+# leaves the setting behind in .git/config where somebody can find it later.
+# Neither of these leaves anything at all. The cost of keying on the setting is
+# that reading it also asks, which is the cheap direction and the same argument
+# has_short_flag_with is built on.
+if has_token_substr "core.hooksPath"; then
   ask "B11" "changing core.hooksPath points git away from the repository's own hooks, which turns off the pre-push gate for every future push."
+fi
+
+# The same setting written straight into the config file, which is the third way
+# to the same place and carries no `core.hooksPath` token to match, because in
+# the file the key sits under a [core] section as `hooksPath`. .git/config is
+# untracked, so this leaves no trace in git status either.
+if has_token_substr ".git/config"; then
+  if has_word "rm" || has_word "mv" || has_word "tee" || has_word "truncate" || has_word "sed"; then
+    ask "B11" "rewriting .git/config can set core.hooksPath under its [core] section, which turns off every hook in the repository."
+  fi
+  case "${command_match}" in
+    *">"*)
+      ask "B11" "redirecting output into .git/config can set core.hooksPath under its [core] section, which turns off every hook in the repository."
+      ;;
+  esac
 fi
 
 # The build-health config. Reading it is a read. Rewriting, moving or deleting
